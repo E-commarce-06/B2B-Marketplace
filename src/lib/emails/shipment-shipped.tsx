@@ -170,14 +170,14 @@ const container: React.CSSProperties = {
 const heading: React.CSSProperties = {
   fontSize: "24px",
   fontWeight: "bold",
-  color: "#111827",
+  color: "#0B2D6B",
   marginBottom: "8px",
 };
 
 const subheading: React.CSSProperties = {
   fontSize: "18px",
   fontWeight: "600",
-  color: "#111827",
+  color: "#0B2D6B",
   marginBottom: "8px",
 };
 
@@ -209,11 +209,11 @@ const trackingLabel: React.CSSProperties = {
 };
 
 const trackingButton: React.CSSProperties = {
-  backgroundColor: "#111827",
+  backgroundColor: "#0B2D6B",
   borderRadius: "6px",
   color: "#ffffff",
   fontSize: "14px",
-  fontWeight: "500",
+  fontWeight: "600",
   padding: "10px 20px",
   textDecoration: "none",
   display: "inline-block",

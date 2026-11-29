@@ -13,6 +13,11 @@ import {
   type WholesaleVariantSuggestion,
 } from "@/lib/data/wholesale";
 import { extractBasePath } from "@/lib/utils/path";
+import {
+  formatPurchaseUnit,
+  getVariantQuantityRules,
+  isValidBatchQuantity,
+} from "@/lib/utils/quantity-rules";
 import { SkuCombobox } from "./SkuCombobox";
 
 type RowStatus =
@@ -26,10 +31,6 @@ interface QuickOrderRow {
   sku: string;
   quantity: number;
   status: RowStatus;
-  /**
-   * Variant chosen from the autocomplete. Present rows skip the SKU lookup on
-   * submit; rows where the buyer typed a raw SKU resolve it the old way.
-   */
   selected?: WholesaleVariantSuggestion;
 }
 
@@ -37,15 +38,10 @@ function newRow(id: string): QuickOrderRow {
   return { id, sku: "", quantity: 1, status: { kind: "idle" } };
 }
 
-/** Select the field's contents so typing replaces the quantity instead of appending to it. */
 function selectQuantityText(e: React.SyntheticEvent<HTMLInputElement>) {
   e.currentTarget.select();
 }
 
-/**
- * B2B quick-order form: rows of SKU + quantity resolved against the wholesale
- * catalog, added in one action to the wholesale cart with per-row feedback.
- */
 export function QuickOrderView() {
   const t = useTranslations("wholesale");
   const { addItem, openCart } = useCart();
@@ -81,7 +77,6 @@ export function QuickOrderView() {
     if (candidates.length === 0) return;
 
     setSubmitting(true);
-    // Mark all candidate rows as adding up front.
     setRows((prev) =>
       prev.map((r) =>
         candidates.some((c) => c.id === r.id)
@@ -92,13 +87,15 @@ export function QuickOrderView() {
 
     let anyAdded = false;
     for (const row of candidates) {
-      // A row picked from the autocomplete already knows its variant; a row
-      // where the buyer typed a raw SKU still resolves by lookup.
       const resolved = row.selected
         ? {
             variantId: row.selected.variantId,
             productName: row.selected.productName,
             purchasable: row.selected.purchasable,
+            minimumOrderQuantity: row.selected.minimumOrderQuantity,
+            orderMultiple: row.selected.orderMultiple,
+            purchaseUnit: row.selected.purchaseUnit,
+            unitsPerCarton: row.selected.unitsPerCarton,
           }
         : await findWholesaleVariantBySku(row.sku).then((result) =>
             result.found
@@ -106,6 +103,10 @@ export function QuickOrderView() {
                   variantId: result.variantId,
                   productName: result.productName,
                   purchasable: result.purchasable,
+                  minimumOrderQuantity: result.minimumOrderQuantity,
+                  orderMultiple: result.orderMultiple,
+                  purchaseUnit: result.purchaseUnit,
+                  unitsPerCarton: result.unitsPerCarton,
                 }
               : null,
           );
@@ -122,6 +123,28 @@ export function QuickOrderView() {
         });
         continue;
       }
+
+      const rules = getVariantQuantityRules({
+        minimum_order_quantity: resolved.minimumOrderQuantity,
+        order_multiple: resolved.orderMultiple,
+        purchase_unit: resolved.purchaseUnit,
+        units_per_carton: resolved.unitsPerCarton,
+      });
+
+      if (!isValidBatchQuantity(row.quantity, rules)) {
+        updateRow(row.id, {
+          status: {
+            kind: "error",
+            message: t("quickOrder.invalidBatchQuantity", {
+              min: rules.minQty,
+              step: rules.step,
+              unit: formatPurchaseUnit(rules.purchaseUnit, rules.minQty),
+            }),
+          },
+        });
+        continue;
+      }
+
       try {
         await addItem(resolved.variantId, row.quantity);
         anyAdded = true;
@@ -142,112 +165,128 @@ export function QuickOrderView() {
   return (
     <div className="container mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">
+        <h1 className="text-3xl font-bold text-[#0B2D6B]">
           {t("quickOrder.title")}
         </h1>
-        <p className="mt-2 text-slate-500">{t("quickOrder.subtitle")}</p>
+        <p className="mt-2 text-slate-600">{t("quickOrder.subtitle")}</p>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white">
-        <div className="grid grid-cols-[1fr_7rem_auto] gap-3 border-b border-slate-200 px-4 py-3 text-xs font-medium uppercase tracking-wide text-slate-500">
+      <div className="rounded-xl border border-[#E5E7EB] bg-white">
+        <div className="grid grid-cols-[1fr_7rem_auto] gap-3 border-b border-[#E5E7EB] px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
           <span>{t("quickOrder.skuHeader")}</span>
           <span>{t("quickOrder.qtyHeader")}</span>
           <span className="sr-only">{t("quickOrder.actionsHeader")}</span>
         </div>
 
         <div className="divide-y divide-slate-100">
-          {rows.map((row) => (
-            <div key={row.id} className="px-4 py-3">
-              <div className="grid grid-cols-[1fr_7rem_auto] items-start gap-3">
-                <SkuCombobox
-                  value={row.sku}
-                  onValueChange={(next) =>
-                    updateRow(row.id, {
-                      sku: next,
-                      // Free-text edit invalidates any previous selection.
-                      selected: undefined,
-                      status: { kind: "idle" },
-                    })
-                  }
-                  onSelect={(suggestion) => {
-                    updateRow(row.id, {
-                      sku: suggestion.sku,
-                      selected: suggestion,
-                      status: { kind: "idle" },
-                    });
-                    // Move focus to this row's quantity input.
-                    document
-                      .querySelector<HTMLInputElement>(
-                        `[data-qty-for="${row.id}"]`,
-                      )
-                      ?.focus();
-                  }}
-                  caption={
-                    row.selected
-                      ? [
-                          row.selected.productName,
-                          row.selected.optionsText,
-                          row.selected.displayPrice,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")
-                      : undefined
-                  }
-                  ariaLabel={t("quickOrder.skuHeader")}
-                />
-                <Input
-                  type="number"
-                  min={1}
-                  value={row.quantity}
-                  data-qty-for={row.id}
-                  // Bulk entry: tabbing or clicking into a field that already
-                  // reads "1" and typing "3" must give 3, not 31. Click is
-                  // handled too — it doesn't reliably re-fire focus once the
-                  // field already holds focus.
-                  onFocus={selectQuantityText}
-                  onClick={selectQuantityText}
-                  onChange={(e) =>
-                    updateRow(row.id, {
-                      quantity: Math.max(1, Number(e.target.value) || 1),
-                    })
-                  }
-                  aria-label={t("quickOrder.qtyHeader")}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => removeRow(row.id)}
-                  aria-label={t("quickOrder.removeRow")}
-                  disabled={rows.length === 1}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
+          {rows.map((row) => {
+            const rowRules = row.selected
+              ? getVariantQuantityRules({
+                  minimum_order_quantity: row.selected.minimumOrderQuantity,
+                  order_multiple: row.selected.orderMultiple,
+                  purchase_unit: row.selected.purchaseUnit,
+                  units_per_carton: row.selected.unitsPerCarton,
+                })
+              : null;
 
-              {row.status.kind === "adding" && (
-                <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  {t("quickOrder.adding")}
-                </p>
-              )}
-              {row.status.kind === "added" && (
-                <p className="mt-1 flex items-center gap-1.5 text-sm text-green-600">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  {t("quickOrder.added", { name: row.status.productName })}
-                </p>
-              )}
-              {row.status.kind === "error" && (
-                <p className="mt-1 flex items-center gap-1.5 text-sm text-red-600">
-                  <CircleAlert className="h-3.5 w-3.5" />
-                  {row.status.message}
-                </p>
-              )}
-            </div>
-          ))}
+            return (
+              <div key={row.id} className="px-4 py-3">
+                <div className="grid grid-cols-[1fr_7rem_auto] items-start gap-3">
+                  <SkuCombobox
+                    value={row.sku}
+                    onValueChange={(next) =>
+                      updateRow(row.id, {
+                        sku: next,
+                        selected: undefined,
+                        status: { kind: "idle" },
+                      })
+                    }
+                    onSelect={(suggestion) => {
+                      const rules = getVariantQuantityRules({
+                        minimum_order_quantity: suggestion.minimumOrderQuantity,
+                        order_multiple: suggestion.orderMultiple,
+                        purchase_unit: suggestion.purchaseUnit,
+                        units_per_carton: suggestion.unitsPerCarton,
+                      });
+                      updateRow(row.id, {
+                        sku: suggestion.sku,
+                        selected: suggestion,
+                        quantity: rules.minQty,
+                        status: { kind: "idle" },
+                      });
+                      document
+                        .querySelector<HTMLInputElement>(
+                          `[data-qty-for="${row.id}"]`,
+                        )
+                        ?.focus();
+                    }}
+                    caption={
+                      row.selected
+                        ? [
+                            row.selected.productName,
+                            row.selected.optionsText,
+                            row.selected.displayPrice,
+                            rowRules?.isBatchControlled
+                              ? `Min. ${rowRules.minQty} ${formatPurchaseUnit(rowRules.purchaseUnit, rowRules.minQty)}${rowRules.step > 1 ? ` (step ${rowRules.step})` : ""}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : undefined
+                    }
+                    ariaLabel={t("quickOrder.skuHeader")}
+                  />
+                  <Input
+                    type="number"
+                    min={rowRules?.minQty ?? 1}
+                    step={rowRules?.step ?? 1}
+                    value={row.quantity}
+                    data-qty-for={row.id}
+                    onFocus={selectQuantityText}
+                    onClick={selectQuantityText}
+                    onChange={(e) =>
+                      updateRow(row.id, {
+                        quantity: Math.max(1, Number(e.target.value) || 1),
+                      })
+                    }
+                    aria-label={t("quickOrder.qtyHeader")}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => removeRow(row.id)}
+                    aria-label={t("quickOrder.removeRow")}
+                    disabled={rows.length === 1}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+
+                {row.status.kind === "adding" && (
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    {t("quickOrder.adding")}
+                  </p>
+                )}
+                {row.status.kind === "added" && (
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-green-600">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {t("quickOrder.added", { name: row.status.productName })}
+                  </p>
+                )}
+                {row.status.kind === "error" && (
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-red-600">
+                    <CircleAlert className="h-3.5 w-3.5" />
+                    {row.status.message}
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] px-4 py-3">
           <Button type="button" variant="outline" onClick={addRow}>
             <Plus className="h-4 w-4" />
             {t("quickOrder.addRow")}
@@ -260,7 +299,7 @@ export function QuickOrderView() {
             <Button
               onClick={handleAddAll}
               disabled={submitting}
-              className="bg-slate-900 hover:bg-slate-800"
+              className="bg-[#0B2D6B] text-white hover:bg-[#092457]"
             >
               {submitting ? (
                 <>

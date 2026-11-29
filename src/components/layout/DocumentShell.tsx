@@ -1,7 +1,7 @@
 import { GoogleTagManager } from "@next/third-parties/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { Geist } from "next/font/google";
+import localFont from "next/font/local";
 import { Suspense } from "react";
 import { localeDirection } from "@/i18n/locales";
 
@@ -16,10 +16,36 @@ const spreeApiOrigin = (() => {
   }
 })();
 
-const geist = Geist({
-  variable: "--font-geist",
-  subsets: ["latin"],
+const montserrat = localFont({
+  variable: "--font-montserrat",
   display: "swap",
+  src: [
+    {
+      path: "../../app/fonts/montserrat-latin-400-normal.woff2",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "../../app/fonts/montserrat-latin-500-normal.woff2",
+      weight: "500",
+      style: "normal",
+    },
+    {
+      path: "../../app/fonts/montserrat-latin-600-normal.woff2",
+      weight: "600",
+      style: "normal",
+    },
+    {
+      path: "../../app/fonts/montserrat-latin-700-normal.woff2",
+      weight: "700",
+      style: "normal",
+    },
+    {
+      path: "../../app/fonts/montserrat-latin-800-normal.woff2",
+      weight: "800",
+      style: "normal",
+    },
+  ],
 });
 
 interface DocumentShellProps {
@@ -42,7 +68,7 @@ export function DocumentShell({ children, locale }: DocumentShellProps) {
       </head>
       {gtmId && <GoogleTagManager gtmId={gtmId} />}
       <body
-        className={`${geist.variable} antialiased min-h-screen flex flex-col`}
+        className={`${montserrat.variable} antialiased min-h-screen flex flex-col`}
       >
         <Suspense fallback={null}>{children}</Suspense>
         <Analytics />

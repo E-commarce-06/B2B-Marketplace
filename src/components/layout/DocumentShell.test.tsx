@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { DocumentShell } from "./DocumentShell";
 
-vi.mock("next/font/google", () => ({
-  Geist: () => ({ variable: "--font-geist" }),
+vi.mock("next/font/local", () => ({
+  default: () => ({ variable: "--font-montserrat" }),
 }));
 
 vi.mock("@next/third-parties/google", () => ({

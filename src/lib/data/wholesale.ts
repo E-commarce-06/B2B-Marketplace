@@ -79,6 +79,10 @@ export interface WholesaleVariantSuggestion {
   sku: string;
   displayPrice?: string;
   purchasable: boolean;
+  minimumOrderQuantity: number;
+  orderMultiple: number;
+  purchaseUnit: string;
+  unitsPerCarton: number | null;
 }
 
 /**
@@ -119,6 +123,10 @@ export async function searchWholesaleVariants(
           sku: variant.sku,
           displayPrice: formatVariantPrice(variant.price, locale),
           purchasable: variant.purchasable ?? false,
+          minimumOrderQuantity: variant.minimum_order_quantity ?? 1,
+          orderMultiple: variant.order_multiple ?? 1,
+          purchaseUnit: variant.purchase_unit || "unit",
+          unitsPerCarton: variant.units_per_carton ?? null,
         });
         if (suggestions.length >= limit) return suggestions;
       }
@@ -142,6 +150,10 @@ export async function findWholesaleVariantBySku(sku: string): Promise<
       optionsText?: string;
       displayPrice?: string;
       purchasable: boolean;
+      minimumOrderQuantity: number;
+      orderMultiple: number;
+      purchaseUnit: string;
+      unitsPerCarton: number | null;
     }
   | { found: false }
 > {
@@ -181,6 +193,10 @@ export async function findWholesaleVariantBySku(sku: string): Promise<
             optionsText: variant.options_text || undefined,
             displayPrice: formatVariantPrice(variant.price, locale),
             purchasable: variant.purchasable ?? false,
+            minimumOrderQuantity: variant.minimum_order_quantity ?? 1,
+            orderMultiple: variant.order_multiple ?? 1,
+            purchaseUnit: variant.purchase_unit || "unit",
+            unitsPerCarton: variant.units_per_carton ?? null,
           };
         }
       }

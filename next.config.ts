@@ -40,6 +40,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: [
     "shop.lvh.me",
     "*.trycloudflare.com",
+    "*.e2b.app",
     "192.168.33.13",
     // Spree monorepo worktrees: store.<branch>.spree.localhost
     "**.spree.localhost",

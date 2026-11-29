@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CollectionCarouselsSection } from "@/components/home/CollectionCarouselsSection";
 import { HeroSection } from "@/components/home/HeroSection";
+import { TrustPillarsSection } from "@/components/home/TrustPillarsSection";
 import { WholesaleSection } from "@/components/home/WholesaleSection";
 import { ProductCarouselSkeleton } from "@/components/products/LazyProductCarousel";
 import { resolveCurrency } from "@/lib/data/markets";
@@ -29,6 +30,7 @@ export default async function HomePage({ params }: HomePageProps) {
   return (
     <div>
       <HeroSection basePath={basePath} locale={locale} />
+      <TrustPillarsSection locale={locale} />
       <Suspense
         fallback={
           <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-16">

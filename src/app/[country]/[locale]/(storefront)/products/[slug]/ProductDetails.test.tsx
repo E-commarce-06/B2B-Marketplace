@@ -1,5 +1,6 @@
 import type { Product } from "@spree/sdk";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { PRODUCT_PAGE_EXPAND } from "@/lib/data/cached";
 import { ProductDetails } from "./ProductDetails";
@@ -139,8 +140,37 @@ describe("ProductDetails", () => {
       );
 
       expect(screen.getByText("inStock")).toBeInTheDocument();
+      expect(screen.queryByText("$25.00")).not.toBeInTheDocument();
+      expect(
+        screen.getByText("hiddenPrice.signInForPricing"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("registerBusiness")).toBeInTheDocument();
     } finally {
       hiddenPricing.value = null;
     }
+  });
+
+  it("initializes and steps quantity by supplier MOQ and batch multiple", async () => {
+    const user = userEvent.setup();
+    const batchProduct = {
+      ...productWithoutCustomVariants,
+      custom_fields: [{ key: "hulum_selling_unit", value: "box" }],
+      default_variant: {
+        ...productWithoutCustomVariants.default_variant,
+        minimum_order_quantity: 100,
+        order_multiple: 10,
+        purchase_unit: "carton",
+        units_per_carton: 5,
+      },
+    } as unknown as Product;
+
+    render(<ProductDetails product={batchProduct} basePath="/us/en" />);
+
+    const qtyInput = screen.getByRole("textbox", { name: "quantity" });
+    expect(qtyInput).toHaveValue("100");
+    expect(screen.getByText("batchSpecHeading")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "increaseQuantity" }));
+    expect(qtyInput).toHaveValue("110");
   });
 });

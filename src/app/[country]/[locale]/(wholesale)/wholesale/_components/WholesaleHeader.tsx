@@ -43,14 +43,14 @@ export function WholesaleHeader({
   const wholesaleBase = `${basePath}/wholesale`;
 
   return (
-    <header className="border-b border-slate-700 bg-slate-900 text-slate-100">
+    <header className="border-b border-[#092457] bg-[#0B2D6B] text-white">
       <div className="container mx-auto flex flex-wrap items-center gap-4 px-4 py-3 sm:px-6 lg:px-8">
         <Link
           href={wholesaleBase}
-          className="flex items-center gap-2 font-semibold"
+          className="flex items-center gap-2 font-bold tracking-tight"
         >
           {t("portalName")}
-          <Badge variant="secondary" className="uppercase tracking-wide">
+          <Badge className="bg-[#FF8C00] text-white hover:bg-[#FF8C00] uppercase tracking-wide">
             {t("badge")}
           </Badge>
         </Link>

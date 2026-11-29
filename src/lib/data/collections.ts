@@ -96,12 +96,15 @@ export async function cachedListCollectionProducts(
   collectionId: string,
   params: ProductListParams | undefined,
   options: LocaleOptions,
-  _userToken?: string,
+  userToken?: string,
 ): Promise<PaginatedResponse<Product>> {
   "use cache: remote";
   cacheLife("tenMinutes");
   cacheTag("products", `collection-products:${collectionId}`);
-  return getClient().collections.products.list(collectionId, params, options);
+  return getClient().collections.products.list(collectionId, params, {
+    ...options,
+    ...(userToken ? { token: userToken } : undefined),
+  });
 }
 
 /**

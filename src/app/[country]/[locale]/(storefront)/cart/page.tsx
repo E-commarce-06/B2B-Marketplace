@@ -230,22 +230,53 @@ export default function CartPage() {
                 )}
             </dl>
 
+            {cart.below_order_minimum && (
+              <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                <p className="font-semibold">
+                  {t("orderMinimumRequired", {
+                    minimum: formatMoney(cart.order_minimum, cart.currency),
+                  })}
+                </p>
+                {cart.order_minimum_shortfall && (
+                  <p className="mt-0.5">
+                    {t("orderMinimumShortfall", {
+                      shortfall: formatMoney(
+                        cart.order_minimum_shortfall,
+                        cart.currency,
+                      ),
+                    })}
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="mt-6 space-y-3">
-              {parseFloat(cart.total ?? "0") > 0 && (
-                <ExpressCheckoutButton
-                  cart={cart}
-                  basePath={basePath}
-                  onComplete={() => {}}
-                  onProcessingChange={setExpressProcessing}
-                />
-              )}
+              {!cart.below_order_minimum &&
+                parseFloat(cart.total ?? "0") > 0 && (
+                  <ExpressCheckoutButton
+                    cart={cart}
+                    basePath={basePath}
+                    onComplete={() => {}}
+                    onProcessingChange={setExpressProcessing}
+                  />
+                )}
               {!expressProcessing && (
                 <>
-                  <Button size="lg" asChild className="w-full">
-                    <Link href={`${basePath}/checkout/${cart.id}`}>
+                  {cart.below_order_minimum ? (
+                    <Button size="lg" className="w-full" disabled>
                       {t("proceedToCheckout")}
-                    </Link>
-                  </Button>
+                    </Button>
+                  ) : (
+                    <Button
+                      size="lg"
+                      asChild
+                      className="w-full bg-[#0B2D6B] hover:bg-[#092457] text-white"
+                    >
+                      <Link href={`${basePath}/checkout/${cart.id}`}>
+                        {t("proceedToCheckout")}
+                      </Link>
+                    </Button>
+                  )}
                   <Button variant="link" asChild className="w-full">
                     <Link href={`${basePath}/products`}>
                       {tc("continueShopping")}

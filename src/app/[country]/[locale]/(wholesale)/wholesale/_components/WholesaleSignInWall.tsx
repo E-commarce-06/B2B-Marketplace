@@ -70,11 +70,11 @@ export function WholesaleSignInWall({
   return (
     <div className="mx-auto grid max-w-5xl gap-8 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:px-8">
       <div className="flex flex-col justify-center">
-        <div className="mb-4 inline-flex w-fit items-center gap-2 rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-slate-100">
-          <Building2 className="h-3.5 w-3.5" />
+        <div className="mb-4 inline-flex w-fit items-center gap-2 rounded-full bg-[#0B2D6B] px-3 py-1 text-xs font-semibold uppercase tracking-wide text-white">
+          <Building2 className="h-3.5 w-3.5 text-[#FF8C00]" />
           {t("badge")}
         </div>
-        <h1 className="text-3xl font-bold text-slate-900">
+        <h1 className="text-3xl font-bold text-[#0B2D6B]">
           {t("signInWall.title")}
         </h1>
         <p className="mt-4 text-slate-600">{t("signInWall.description")}</p>
@@ -163,7 +163,7 @@ export function WholesaleSignInWall({
               type="submit"
               disabled={loading}
               size="lg"
-              className="w-full bg-slate-900 hover:bg-slate-800"
+              className="w-full bg-[#0B2D6B] text-white hover:bg-[#092457]"
             >
               {loading ? ta("signingIn") : t("signInWall.submit")}
             </Button>

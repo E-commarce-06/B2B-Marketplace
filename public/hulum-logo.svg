@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 110" fill="none" role="img" aria-label="HULUM — B2B Marketplace • Ethiopia">
+  <g transform="translate(8, 8) scale(0.92)">
+    <path
+      d="M22 22C22 16.5 26.5 12 32 12H35C38.5 12 41 14.5 41 18V41L22 51V22Z"
+      fill="#0B2D6B"
+    />
+    <path
+      d="M22 65L41 54V82C41 85.5 38.2 88 34.8 88H27C24.2 88 22 85.8 22 83V65Z"
+      fill="#0B2D6B"
+    />
+    <path
+      d="M41 53L63 40V28C68 23 75 18 81 14V73C81 77.4 77.4 81 73 81H67C64.2 81 62 78.8 62 76V55L41 67V53Z"
+      fill="#0B2D6B"
+    />
+    <path
+      d="M7 81C11 61 28 45 50 32C62 25 71 17 77 10C79.5 7.5 82 9 82 12.5C82 16.5 79.5 21 75 24.5C64 33 50 39 36 48C22 57 12 69 9 81C8.4 83.2 6.5 82.8 7 81Z"
+      fill="#FF8C00"
+    />
+  </g>
+  <text
+    x="104"
+    y="63"
+    fill="#0B2D6B"
+    font-family="Montserrat, Arial, Helvetica, sans-serif"
+    font-size="52"
+    font-weight="800"
+    letter-spacing="2"
+  >HULUM</text>
+  <line x1="106" y1="84" x2="128" y2="84" stroke="#FF8C00" stroke-width="2" stroke-linecap="round" />
+  <text
+    x="219"
+    y="88"
+    text-anchor="middle"
+    fill="#0B2D6B"
+    font-family="Montserrat, Arial, Helvetica, sans-serif"
+    font-size="11.5"
+    font-weight="600"
+    letter-spacing="0.4"
+  >B2B Marketplace &#x2022; Ethiopia</text>
+  <line x1="310" y1="84" x2="332" y2="84" stroke="#FF8C00" stroke-width="2" stroke-linecap="round" />
+</svg>

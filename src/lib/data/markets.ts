@@ -67,11 +67,15 @@ export async function getMarketCountries(marketId: string) {
 export async function resolveCurrency(
   country: string,
 ): Promise<string | undefined> {
-  const { data: markets } = await getStorefrontMarkets();
-  const iso = country.toLowerCase();
-  for (const market of markets) {
-    const match = market.countries?.some((c) => c.iso.toLowerCase() === iso);
-    if (match) return market.currency;
+  try {
+    const { data: markets } = await getStorefrontMarkets();
+    const iso = country.toLowerCase();
+    for (const market of markets) {
+      const match = market.countries?.some((c) => c.iso.toLowerCase() === iso);
+      if (match) return market.currency;
+    }
+    return undefined;
+  } catch {
+    return undefined;
   }
-  return undefined;
 }

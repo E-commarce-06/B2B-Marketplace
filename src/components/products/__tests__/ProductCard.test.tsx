@@ -2,6 +2,7 @@ import type { Product } from "@spree/sdk";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ProductCard } from "@/components/products/ProductCard";
+import { HiddenPricingProvider } from "@/contexts/HiddenPricingContext";
 
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,
@@ -144,5 +145,38 @@ describe("ProductCard", () => {
 
     const link = screen.getByRole("link");
     expect(link).toHaveAttribute("href", "/products/classic-t-shirt");
+  });
+
+  it("displays B2B batch MOQ badge and packaging unit for restricted variants", () => {
+    const batchProduct = {
+      ...baseProduct,
+      custom_fields: [{ key: "hulum_selling_unit", value: "box" }],
+      default_variant: {
+        id: "var-a4",
+        minimum_order_quantity: 100,
+        order_multiple: 10,
+        purchase_unit: "carton",
+        units_per_carton: 5,
+      },
+    } as unknown as Product;
+
+    render(<ProductCard product={batchProduct} basePath="/us/en" />);
+
+    expect(screen.getByText("minOrderBadge")).toBeInTheDocument();
+    expect(screen.getByText("batchStepHint")).toBeInTheDocument();
+    expect(screen.getByText("/ box")).toBeInTheDocument();
+  });
+
+  it("masks prices behind B2B sign-in prompt when HiddenPricingProvider is active", () => {
+    render(
+      <HiddenPricingProvider value={{ signInHref: "/us/en/account" }}>
+        <ProductCard product={baseProduct} basePath="/us/en" />
+      </HiddenPricingProvider>,
+    );
+
+    expect(screen.queryByText("$25.00")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("hiddenPrice.signInForPricing"),
+    ).toBeInTheDocument();
   });
 });

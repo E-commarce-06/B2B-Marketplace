@@ -33,8 +33,8 @@ export function Summary({ cart }: SummaryProps) {
                   iconClassName="w-6 h-6"
                 />
               </div>
-              {/* Quantity badge — Shopify style: top-right, dark bg */}
-              <div className="absolute -top-2 -right-2 w-5 h-5 bg-[rgba(114,114,114,0.9)] text-white text-[11px] font-medium rounded-full flex items-center justify-center">
+              {/* Quantity badge — dynamically expands for multi-digit batch quantities (e.g. 100+) */}
+              <div className="absolute -top-2 -right-2 min-w-5 h-5 px-1 bg-[rgba(114,114,114,0.9)] text-white text-[11px] font-medium rounded-full flex items-center justify-center">
                 {item.quantity}
               </div>
             </div>
