@@ -9,11 +9,17 @@ import { getDefaultCountry, getDefaultLocale } from "@/lib/store";
 async function cachedListMarkets(options: {
   locale?: string;
   country?: string;
-}) {
+}): Promise<{ data: Market[] } | null> {
   "use cache: remote";
-  cacheLife("hours");
   cacheTag("markets");
-  return getClient().markets.list(options);
+  try {
+    const result = await getClient().markets.list(options);
+    cacheLife("hours");
+    return result;
+  } catch {
+    cacheLife("minutes");
+    return null;
+  }
 }
 
 async function cachedResolveMarket(
@@ -43,10 +49,14 @@ async function cachedListMarketCountries(
  * static shell instead of blocking every page that needs it.
  */
 export async function getStorefrontMarkets(): Promise<{ data: Market[] }> {
-  return cachedListMarkets({
+  const result = await cachedListMarkets({
     country: getDefaultCountry(),
     locale: resolveSupportedLocale(getDefaultLocale()) ?? DEFAULT_LOCALE,
   });
+  if (!result) {
+    throw new Error("Failed to load storefront markets");
+  }
+  return result;
 }
 
 export async function resolveMarket(country: string) {

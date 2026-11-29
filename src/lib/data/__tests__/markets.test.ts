@@ -46,4 +46,15 @@ describe("getStorefrontMarkets", () => {
     await expect(resolveCurrency("jp")).resolves.toBeUndefined();
     expect(getLocaleOptions).not.toHaveBeenCalled();
   });
+
+  it("surfaces market load failures outside the cache boundary and degrades resolveCurrency", async () => {
+    listMarkets.mockRejectedValueOnce(new Error("Spree unconfigured"));
+
+    await expect(getStorefrontMarkets()).rejects.toThrow(
+      "Failed to load storefront markets",
+    );
+
+    listMarkets.mockRejectedValueOnce(new Error("Spree unconfigured"));
+    await expect(resolveCurrency("us")).resolves.toBeUndefined();
+  });
 });

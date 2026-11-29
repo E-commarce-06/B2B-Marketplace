@@ -36,11 +36,18 @@ function getStoreClient(): Client {
   return storeClient;
 }
 
-async function cachedGetStore(locale: string): Promise<Store> {
+async function cachedGetStore(locale: string): Promise<Store | null> {
   "use cache: remote";
-  cacheLife("hours");
   cacheTag("store");
-  return getStoreClient().store.get({ locale });
+  try {
+    const store = await getStoreClient().store.get({ locale });
+    cacheLife("hours");
+    return store;
+  } catch (error) {
+    console.error("getStore: failed to load the current store", error);
+    cacheLife("minutes");
+    return null;
+  }
 }
 
 /**
@@ -53,22 +60,23 @@ export const getStore = cache(async (locale?: string): Promise<Store> => {
   const resolvedLocale =
     resolveSupportedLocale(locale ?? getDefaultLocale()) ?? DEFAULT_LOCALE;
   try {
-    return await cachedGetStore(resolvedLocale);
+    const store = await cachedGetStore(resolvedLocale);
+    if (store) return store;
   } catch (error) {
     console.error("getStore: failed to load the current store", error);
-    return {
-      id: "",
-      name: FALLBACK_STORE_NAME,
-      seo_title: null,
-      meta_description: null,
-      meta_keywords: null,
-      facebook: null,
-      twitter: null,
-      instagram: null,
-      customer_support_email: null,
-      logo_url: null,
-    };
   }
+  return {
+    id: "",
+    name: FALLBACK_STORE_NAME,
+    seo_title: null,
+    meta_description: null,
+    meta_keywords: null,
+    facebook: null,
+    twitter: null,
+    instagram: null,
+    customer_support_email: null,
+    logo_url: null,
+  };
 });
 
 /** The `<title>` for the store: its SEO title, else its name. */
