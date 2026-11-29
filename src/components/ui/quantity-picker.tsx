@@ -2,6 +2,10 @@
 
 import { Minus, Plus } from "lucide-react";
 import * as React from "react";
+import {
+  clampToBatchQuantity,
+  stepBatchQuantity,
+} from "@/lib/utils/quantity-rules";
 import { Button } from "./button";
 
 export interface QuantityPickerProps {
@@ -10,6 +14,8 @@ export interface QuantityPickerProps {
   decrementLabel: string;
   incrementLabel: string;
   quantityLabel: string;
+  min?: number;
+  step?: number;
   disabled?: boolean;
   size?: "sm" | "lg";
 }
@@ -20,6 +26,8 @@ export function QuantityPicker({
   decrementLabel,
   incrementLabel,
   quantityLabel,
+  min = 1,
+  step = 1,
   disabled = false,
   size = "sm",
 }: QuantityPickerProps): React.JSX.Element {
@@ -27,13 +35,23 @@ export function QuantityPicker({
   // so the displayed value tracks the quantity prop between edits without
   // needing an effect to sync them.
   const [draft, setDraft] = React.useState<string | null>(null);
+  const safeMin = Math.max(1, Math.floor(min));
+  const safeStep = Math.max(1, Math.floor(step));
+  const rules = {
+    minQty: safeMin,
+    step: safeStep,
+    offset: safeMin > 1 ? safeMin % safeStep : 0,
+  };
 
   const commitDraft = () => {
     if (draft === null) return;
     setDraft(null);
     const parsed = Number.parseInt(draft, 10);
     if (Number.isNaN(parsed)) return;
-    const next = Math.max(1, parsed);
+    const next =
+      safeStep === 1 && safeMin === 1
+        ? Math.max(1, parsed)
+        : clampToBatchQuantity(parsed, rules);
     if (next !== quantity) {
       onQuantityChange(next);
     }
@@ -42,18 +60,24 @@ export function QuantityPicker({
   const buttonSize = size === "lg" ? "icon-lg" : "icon";
   const inputClass =
     size === "lg"
-      ? "w-12 bg-transparent text-center font-medium tabular-nums outline-none disabled:opacity-50"
-      : "w-10 bg-transparent py-2 text-center text-sm font-medium tabular-nums outline-none disabled:opacity-50";
+      ? "w-16 bg-transparent text-center font-medium tabular-nums outline-none disabled:opacity-50"
+      : "w-12 bg-transparent py-2 text-center text-sm font-medium tabular-nums outline-none disabled:opacity-50";
 
   return (
-    <div className="flex items-center border border-gray-300 rounded-lg px-0.5 focus-within:border-gray-500">
+    <div className="flex items-center border border-[#E5E7EB] rounded-lg px-0.5 focus-within:border-[#0B2D6B] bg-white">
       <Button
         type="button"
         variant="ghost"
         size={buttonSize}
         className="rounded-md disabled:opacity-30"
-        disabled={disabled || quantity <= 1}
-        onClick={() => onQuantityChange(Math.max(1, quantity - 1))}
+        disabled={disabled || quantity <= safeMin}
+        onClick={() =>
+          onQuantityChange(
+            safeStep === 1 && safeMin === 1
+              ? Math.max(1, quantity - 1)
+              : stepBatchQuantity(quantity, -1, rules),
+          )
+        }
         aria-label={decrementLabel}
       >
         <Minus className="w-3 h-3" />
@@ -89,7 +113,13 @@ export function QuantityPicker({
         size={buttonSize}
         className="rounded-md disabled:opacity-30"
         disabled={disabled}
-        onClick={() => onQuantityChange(quantity + 1)}
+        onClick={() =>
+          onQuantityChange(
+            safeStep === 1 && safeMin === 1
+              ? quantity + 1
+              : stepBatchQuantity(quantity, 1, rules),
+          )
+        }
         aria-label={incrementLabel}
       >
         <Plus className="w-3 h-3" />

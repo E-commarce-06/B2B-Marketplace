@@ -193,6 +193,11 @@ export function SkuCombobox({
                       </span>
                       <span className="block truncate font-mono text-xs text-slate-500">
                         {suggestion.sku}
+                        {suggestion.minimumOrderQuantity > 1 ||
+                        suggestion.orderMultiple > 1 ||
+                        suggestion.purchaseUnit !== "unit"
+                          ? ` · Min ${suggestion.minimumOrderQuantity} ${suggestion.purchaseUnit}`
+                          : ""}
                       </span>
                     </span>
                     {suggestion.displayPrice && (

@@ -104,11 +104,11 @@ const buttonSection: React.CSSProperties = {
 };
 
 const button: React.CSSProperties = {
-  backgroundColor: "#111827",
+  backgroundColor: "#0B2D6B",
   borderRadius: "6px",
   color: "#ffffff",
   fontSize: "14px",
-  fontWeight: "500",
+  fontWeight: "600",
   padding: "12px 24px",
   textDecoration: "none",
   display: "inline-block",

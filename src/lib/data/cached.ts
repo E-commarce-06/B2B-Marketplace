@@ -38,10 +38,17 @@ export const PRODUCT_CARD_FIELDS = [
   "thumbnail_url",
   "purchasable",
   "default_variant_id",
+  "default_variant",
+  "seller_id",
+  "custom_fields",
   "price",
   "original_price",
   "categories",
 ];
+
+/** Expand list for product cards to surface batch/MOQ packaging rules and seller info. */
+export const PRODUCT_CARD_EXPAND = ["default_variant"];
+export const MARKETPLACE_PRODUCT_CARD_EXPAND = ["default_variant", "seller"];
 
 export const getCachedProduct = cache(
   (slugOrId: string, expand: string[], surface: Surface = "dtc") =>

@@ -35,10 +35,9 @@ export async function cachedListProducts(
   cacheTag(`products${cacheTagSuffix(surface)}`);
   return getClientForSurface(surface).products.list(params, {
     ...options,
-    // Wholesale catalog requires the customer JWT — the channel is gated.
-    ...(surface === "wholesale" && userToken
-      ? { token: userToken }
-      : undefined),
+    // Forward JWT when present so gated B2B channels and company catalog
+    // pricing / MOQs resolve for authenticated buyers on every surface.
+    ...(userToken ? { token: userToken } : undefined),
   });
 }
 
@@ -79,9 +78,7 @@ export async function cachedGetProduct(
     { expand },
     {
       ...options,
-      ...(surface === "wholesale" && userToken
-        ? { token: userToken }
-        : undefined),
+      ...(userToken ? { token: userToken } : undefined),
     },
   );
 }
@@ -113,9 +110,7 @@ async function cachedGetProductFilters(
   cacheTag(`product-filters${cacheTagSuffix(surface)}`);
   return getClientForSurface(surface).products.filters(params, {
     ...options,
-    ...(surface === "wholesale" && userToken
-      ? { token: userToken }
-      : undefined),
+    ...(userToken ? { token: userToken } : undefined),
   });
 }
 

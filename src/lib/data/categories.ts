@@ -50,14 +50,17 @@ async function cachedListCategoryProducts(
   categoryId: string,
   params: ProductListParams | undefined,
   options: { locale?: string; country?: string },
-  _userToken?: string,
+  userToken?: string,
 ) {
   "use cache: remote";
   cacheLife("tenMinutes");
   cacheTag("products", `category-products:${categoryId}`);
   return getClient().products.list(
     { ...params, in_category: categoryId },
-    options,
+    {
+      ...options,
+      ...(userToken ? { token: userToken } : undefined),
+    },
   );
 }
 

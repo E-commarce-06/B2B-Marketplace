@@ -1,13 +1,12 @@
 import type { Category, Collection } from "@spree/sdk";
-import { User } from "lucide-react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { CartButton } from "@/components/layout/CartButton";
+import { HeaderAuthActions } from "@/components/layout/HeaderAuthActions";
 import { SearchToggle } from "@/components/layout/SearchToggle";
-import { Button } from "@/components/ui/button";
 import { getStore } from "@/lib/data/store";
 import { isMarketplaceEnabled, isWholesaleEnabled } from "@/lib/spree";
 
@@ -78,61 +77,84 @@ export async function Header({
       basePath={basePath}
       left={mobileNavigation}
       center={
-        <Link href={basePath || "/"} className="flex items-center min-w-0">
+        <Link
+          href={basePath || "/"}
+          className="flex items-center min-w-0 shrink-0"
+          aria-label={store.name}
+        >
           <Image
-            src="/spree.png"
+            src="/hulum-logo-header.svg"
             alt={store.name}
-            width={90}
-            height={32}
-            className="max-w-full object-contain"
-            style={{ width: "auto", height: "auto" }}
+            width={168}
+            height={42}
+            className="h-9 sm:h-10 w-auto object-contain"
             fetchPriority="high"
             loading="eager"
           />
         </Link>
       }
-      rightStart={
-        <div className="hidden lg:flex lg:items-center lg:gap-1">
+      desktopNav={
+        <nav
+          aria-label={t("menu")}
+          className="flex items-center gap-1 xl:gap-2"
+        >
           <Link
-            href={`${basePath}/collections`}
-            className="px-2 py-1.5 text-sm text-gray-500 hover:text-gray-900 transition-colors whitespace-nowrap"
+            href={basePath || "/"}
+            className="px-2.5 py-1.5 text-sm font-semibold text-[#0B2D6B] hover:text-[#FF8C00] transition-colors whitespace-nowrap"
           >
-            {t("collections")}
+            {t("home")}
+          </Link>
+          <Link
+            href={`${basePath}/products`}
+            className="px-2.5 py-1.5 text-sm font-medium text-gray-700 hover:text-[#0B2D6B] transition-colors whitespace-nowrap"
+          >
+            {t("marketplace")}
+          </Link>
+          <Link
+            href={`${basePath}/for-buyers`}
+            className="px-2.5 py-1.5 text-sm font-medium text-gray-700 hover:text-[#0B2D6B] transition-colors whitespace-nowrap"
+          >
+            {t("forBuyers")}
+          </Link>
+          <Link
+            href={`${basePath}/for-sellers`}
+            className="px-2.5 py-1.5 text-sm font-medium text-gray-700 hover:text-[#0B2D6B] transition-colors whitespace-nowrap"
+          >
+            {t("forSellers")}
           </Link>
           {marketplaceEnabled && (
             <Link
               href={`${basePath}/sellers`}
-              className="px-2 py-1.5 text-sm text-gray-500 hover:text-gray-900 transition-colors whitespace-nowrap"
+              className="px-2.5 py-1.5 text-sm font-medium text-gray-700 hover:text-[#0B2D6B] transition-colors whitespace-nowrap"
             >
               {t("sellers")}
             </Link>
           )}
-          {/* Trade portal entry point — understated, secondary to the catalog nav.
-              Only shown when the wholesale addon is enabled. */}
+          <Link
+            href={`${basePath}/about`}
+            className="px-2.5 py-1.5 text-sm font-medium text-gray-700 hover:text-[#0B2D6B] transition-colors whitespace-nowrap"
+          >
+            {t("about")}
+          </Link>
           {wholesaleEnabled && (
             <Link
               href={`${basePath}/wholesale`}
-              className="px-2 py-1.5 text-sm text-gray-500 hover:text-gray-900 transition-colors whitespace-nowrap"
+              className="px-2.5 py-1.5 text-sm font-medium text-[#0B2D6B] hover:text-[#FF8C00] transition-colors whitespace-nowrap"
             >
               {t("wholesale")}
             </Link>
           )}
+        </nav>
+      }
+      rightStart={
+        <div className="hidden lg:flex lg:items-center">
           <LazyRegionPreferences variant="header" />
         </div>
       }
       rightEnd={
         <>
-          {/* Account - desktop only */}
-          <div className="hidden md:block">
-            <Button variant="ghost" size="icon-lg" asChild>
-              <Link href={`${basePath}/account`} aria-label={t("account")}>
-                <User className="size-5" />
-              </Link>
-            </Button>
-          </div>
-
-          {/* Cart */}
           <CartButton />
+          <HeaderAuthActions basePath={basePath} />
         </>
       }
     />

@@ -229,6 +229,27 @@ export function MobileMenu({
               >
                 {t("allProducts")}
               </Link>
+              <Link
+                href={`${basePath}/for-buyers`}
+                onClick={() => setOpen(false)}
+                className={linkClass}
+              >
+                {t("forBuyers")}
+              </Link>
+              <Link
+                href={`${basePath}/for-sellers`}
+                onClick={() => setOpen(false)}
+                className={linkClass}
+              >
+                {t("forSellers")}
+              </Link>
+              <Link
+                href={`${basePath}/about`}
+                onClick={() => setOpen(false)}
+                className={linkClass}
+              >
+                {t("about")}
+              </Link>
               {collections.length > 0 ? (
                 <button
                   type="button"
@@ -286,7 +307,7 @@ export function MobileMenu({
                 {t("contact")}
               </Link>
               {/* Secondary links — kept out of the category list above. */}
-              <div className="mt-2 pt-2 border-t border-gray-200">
+              <div className="mt-2 pt-2 border-t border-gray-200 space-y-1">
                 {wholesaleEnabled && (
                   <Link
                     href={`${basePath}/wholesale`}
@@ -302,6 +323,14 @@ export function MobileMenu({
                     className={`${linkClass} block`}
                   >
                     {t("myAccount")}
+                  </Link>
+                </SheetClose>
+                <SheetClose asChild>
+                  <Link
+                    href={`${basePath}/account/register`}
+                    className="mt-2 block w-full rounded-lg bg-[#FF8C00] px-3 py-2.5 text-center text-sm font-semibold text-white hover:bg-[#E07B00] transition-colors"
+                  >
+                    {t("register")}
                   </Link>
                 </SheetClose>
               </div>

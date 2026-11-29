@@ -1,6 +1,9 @@
-import type { Category } from "@spree/sdk";
+import { type Category, SpreeError } from "@spree/sdk";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { B2BCatalogGate } from "@/components/b2b/B2BCatalogGate";
+import { B2BSignInWall } from "@/components/b2b/B2BSignInWall";
 import { Breadcrumbs } from "@/components/navigation/Breadcrumbs";
 import { JsonLd } from "@/components/seo/JsonLd";
 import {
@@ -14,7 +17,7 @@ import {
   buildCanonicalUrl,
   buildProductJsonLd,
 } from "@/lib/seo";
-import { isMarketplaceEnabled } from "@/lib/spree";
+import { getAccessToken, isMarketplaceEnabled } from "@/lib/spree";
 import { getStoreUrl } from "@/lib/store";
 import { ProductDetails } from "./ProductDetails";
 
@@ -48,12 +51,33 @@ function findBreadcrumbCategory(
   return categories[0];
 }
 
-export default async function ProductPage({
-  params,
-  searchParams,
-}: ProductPageProps) {
-  const { country, locale, slug } = await params;
-  const { category_id } = await searchParams;
+function ProductPageFallback() {
+  return (
+    <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 animate-pulse">
+        <div className="aspect-square rounded-xl bg-gray-200" />
+        <div className="space-y-4">
+          <div className="h-8 w-2/3 rounded bg-gray-200" />
+          <div className="h-6 w-1/3 rounded bg-gray-200" />
+          <div className="h-28 w-full rounded-xl bg-gray-100" />
+          <div className="h-12 w-56 rounded-lg bg-gray-200" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+async function ProductPageContent({
+  country,
+  locale,
+  slug,
+  categoryId,
+}: {
+  country: string;
+  locale: string;
+  slug: string;
+  categoryId?: string;
+}) {
   const basePath = `/${country}/${locale}`;
   const marketplaceEnabled = isMarketplaceEnabled();
 
@@ -65,7 +89,21 @@ export default async function ProductPage({
         ? MARKETPLACE_PRODUCT_PAGE_EXPAND
         : PRODUCT_PAGE_EXPAND,
     );
-  } catch {
+  } catch (error) {
+    const token = await getAccessToken();
+    const isAuthGate =
+      !token &&
+      error instanceof SpreeError &&
+      (error.status === 401 || error.status === 403);
+    if (isAuthGate) {
+      return (
+        <B2BSignInWall
+          basePath={basePath}
+          locale={locale}
+          redirectPath={`${basePath}/products/${slug}`}
+        />
+      );
+    }
     notFound();
   }
 
@@ -79,15 +117,17 @@ export default async function ProductPage({
 
   const breadcrumbCategory = findBreadcrumbCategory(
     product.categories || [],
-    category_id,
+    categoryId,
   );
 
-  // The client component needs only the seller's name and slug; leaving the
-  // expanded record on the product would serialize all of it to the browser.
   const { seller, ...clientProduct } = product;
 
   return (
-    <>
+    <B2BCatalogGate
+      basePath={basePath}
+      locale={locale}
+      redirectPath={`${basePath}/products/${product.slug}`}
+    >
       {canonicalUrl && (
         <JsonLd data={buildProductJsonLd(product, canonicalUrl)} />
       )}
@@ -114,6 +154,25 @@ export default async function ProductPage({
         basePath={basePath}
         seller={seller ? { name: seller.name, slug: seller.slug } : null}
       />
-    </>
+    </B2BCatalogGate>
+  );
+}
+
+export default async function ProductPage({
+  params,
+  searchParams,
+}: ProductPageProps) {
+  const { country, locale, slug } = await params;
+  const { category_id } = await searchParams;
+
+  return (
+    <Suspense fallback={<ProductPageFallback />}>
+      <ProductPageContent
+        country={country}
+        locale={locale}
+        slug={slug}
+        categoryId={category_id}
+      />
+    </Suspense>
   );
 }

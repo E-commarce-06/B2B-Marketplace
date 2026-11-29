@@ -98,14 +98,17 @@ async function cachedListSellerProducts(
   sellerId: string,
   params: ProductListParams | undefined,
   options: LocaleOptions,
-  _userToken?: string,
+  userToken?: string,
 ): Promise<PaginatedResponse<Product>> {
   "use cache: remote";
   cacheLife("tenMinutes");
   cacheTag("products", `seller-products:${sellerId}`);
   return getClient().products.list(
     { ...params, seller_id_eq: sellerId },
-    options,
+    {
+      ...options,
+      ...(userToken ? { token: userToken } : undefined),
+    },
   );
 }
 

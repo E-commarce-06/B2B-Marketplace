@@ -1,17 +1,25 @@
-import type {
-  PaginatedResponse,
-  Product,
-  ProductFiltersResponse,
-  ProductListParams,
+import {
+  type PaginatedResponse,
+  type Product,
+  type ProductFiltersResponse,
+  type ProductListParams,
+  SpreeError,
 } from "@spree/sdk";
 import { Search } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { type ReactElement, Suspense } from "react";
+import { B2BCatalogGate } from "@/components/b2b/B2BCatalogGate";
+import { B2BSignInWall } from "@/components/b2b/B2BSignInWall";
 import { InfiniteProductList } from "@/components/products/InfiniteProductList";
 import { ListingAnalytics } from "@/components/products/ListingAnalytics";
 import { ListingFilterBar } from "@/components/products/ListingFilterBar";
 import { ProductListingSkeleton } from "@/components/products/ProductListingSkeleton";
-import { PRODUCT_CARD_FIELDS } from "@/lib/data/cached";
+import {
+  MARKETPLACE_PRODUCT_CARD_EXPAND,
+  PRODUCT_CARD_EXPAND,
+  PRODUCT_CARD_FIELDS,
+} from "@/lib/data/cached";
+import { getAccessToken, isMarketplaceEnabled } from "@/lib/spree";
 import { getActiveFilterCount } from "@/lib/utils/filters";
 import {
   type ListingSearchParams,
@@ -50,29 +58,6 @@ interface ProductListingProps {
   emptyMessage?: string;
 }
 
-/**
- * Server-rendered product listing. Fetches products + facet data in
- * parallel inside a Suspense boundary so the surrounding shell (header,
- * breadcrumbs, banner) can stream immediately.
- *
- * Filter / sort / query state lives in the URL via ListingSearchParams.
- * Click handlers in the filter bar write to the URL with router.push
- * inside a startTransition, which triggers a soft navigation and
- * re-runs this server component.
- *
- * The Suspense boundary is intentionally NOT keyed on listing state.
- * On first load the fallback shows the skeleton, but on subsequent
- * filter / sort / query changes useTransition keeps the previous tree
- * visible while the new server render resolves — the filter bar and
- * grid then swap atomically, without flashing a skeleton in between.
- *
- * Pagination uses infinite scroll: the server renders page 1, and
- * the client InfiniteProductList island fetches subsequent pages via
- * the same server action on scroll. The island is keyed on the full
- * listing state so every filter / sort / query change remounts it
- * with the new server-provided page 1, atomically replacing the old
- * grid without any loading fallback being shown.
- */
 export function ProductListing(props: ProductListingProps): ReactElement {
   return (
     <Suspense fallback={<ProductListingSkeleton />}>
@@ -95,49 +80,55 @@ async function ProductListingInner({
   emptyMessage,
 }: ProductListingProps): Promise<ReactElement> {
   const t = await getTranslations({ locale, namespace: "products" });
+  const marketplaceEnabled = isMarketplaceEnabled();
 
   const queryParams = buildProductQueryParams(state.filters, state.query);
   const isFiltered =
     Boolean(state.query) || getActiveFilterCount(state.filters) > 0;
 
-  // Base SDK list params for the current filter/sort/query state.
-  // The client island reuses this when fetching subsequent pages.
-  //
-  // `fields` is applied LAST so neither `queryParams` nor `baseParams`
-  // can accidentally override the narrowed card-fields set. This
-  // restricts the payload to what <ProductCard> and listing analytics
-  // actually read — shrinking the cached entry, the RSC→client
-  // serialization, and the streaming HTML.
   const listParams: ProductListParams = {
     limit: PAGE_SIZE,
     ...queryParams,
     ...baseParams,
+    expand: marketplaceEnabled
+      ? MARKETPLACE_PRODUCT_CARD_EXPAND
+      : PRODUCT_CARD_EXPAND,
     fields: PRODUCT_CARD_FIELDS,
   };
 
-  // Filters fetch: Ransack-wrapped with the same active filter
-  // context, so facet counts reflect the user's current selection.
-  // Sort is stripped because facet counts are independent of sort
-  // order — keeping it in the args would bust the cache on every
-  // sort change for no functional reason.
   const { sort: _sort, ...filterQueryParams } = queryParams;
   const filterFetchParams = wrapInRansackParams({
     ...filterQueryParams,
     ...baseParams,
   });
 
-  // Products fetch intentionally un-caught: a failure here is a real
-  // error (backend down, bad params) and should bubble to the route
-  // error boundary rather than masquerade as a legitimate empty
-  // results page. Filters fetch is cosmetic (facet counts) so we fall
-  // back to a bare filter bar on failure.
-  const [productsResponse, filtersResponse] = await Promise.all([
-    fetchProducts({ ...listParams, page: 1 }),
-    fetchFilters(filterFetchParams).catch((error) => {
-      console.error("ProductListing: filters fetch failed", error);
-      return null;
-    }),
-  ]);
+  let productsResponse: PaginatedResponse<Product>;
+  let filtersResponse: ProductFiltersResponse | null = null;
+  try {
+    [productsResponse, filtersResponse] = await Promise.all([
+      fetchProducts({ ...listParams, page: 1 }),
+      fetchFilters(filterFetchParams).catch((error) => {
+        console.error("ProductListing: filters fetch failed", error);
+        return null;
+      }),
+    ]);
+  } catch (error) {
+    const token = await getAccessToken();
+    const isAuthGate =
+      !token ||
+      (error instanceof SpreeError &&
+        (error.status === 401 || error.status === 403));
+    if (isAuthGate) {
+      return (
+        <B2BSignInWall
+          basePath={basePath}
+          locale={locale}
+          redirectPath={`${basePath}/products`}
+        />
+      );
+    }
+    throw error;
+  }
 
   const products = productsResponse.data;
   const totalCount = productsResponse.meta.count;
@@ -146,7 +137,12 @@ async function ProductListingInner({
   const hasResults = products.length > 0;
 
   return (
-    <>
+    <B2BCatalogGate
+      basePath={basePath}
+      locale={locale}
+      redirectPath={`${basePath}/products`}
+      showGuestBanner
+    >
       <ListingFilterBar
         filtersData={filtersResponse}
         activeFilters={state.filters}
@@ -156,13 +152,6 @@ async function ProductListingInner({
       {hasResults ? (
         <>
           <InfiniteProductList
-            // Remount on any filter / sort / query change so the
-            // island picks up the new initialProducts and resets its
-            // accumulated scroll state. The swap is atomic — because
-            // the surrounding Suspense boundary isn't keyed and the
-            // new instance mounts with products already populated,
-            // the user sees the grid update in place with no loading
-            // fallback shown.
             key={listingKey(state)}
             initialProducts={products}
             initialPage={1}
@@ -194,11 +183,10 @@ async function ProductListingInner({
             {t("noProductsFound")}
           </h3>
           <p className="mt-2 text-gray-500">
-            {/* The page's own empty message only fits an unfiltered list. */}
             {(!isFiltered && emptyMessage) || t("tryAdjustingFilters")}
           </p>
         </div>
       )}
-    </>
+    </B2BCatalogGate>
   );
 }

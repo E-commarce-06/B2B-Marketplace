@@ -273,28 +273,60 @@ export function CartDrawer() {
             )}
 
             {/* Express Checkout — must stay mounted during processing */}
-            {cart && parseFloat(cart.total ?? "0") > 0 && (
-              <ExpressCheckoutButton
-                cart={cart}
-                basePath={basePath}
-                onComplete={async () => {
-                  await refreshCart();
-                  closeCart();
-                }}
-                onProcessingChange={setExpressProcessing}
-              />
+            {cart &&
+              !cart.below_order_minimum &&
+              parseFloat(cart.total ?? "0") > 0 && (
+                <ExpressCheckoutButton
+                  cart={cart}
+                  basePath={basePath}
+                  onComplete={async () => {
+                    await refreshCart();
+                    closeCart();
+                  }}
+                  onProcessingChange={setExpressProcessing}
+                />
+              )}
+
+            {cart?.below_order_minimum && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                <p className="font-semibold">
+                  {t("orderMinimumRequired", {
+                    minimum: formatMoney(cart.order_minimum, cart.currency),
+                  })}
+                </p>
+                {cart.order_minimum_shortfall && (
+                  <p className="mt-0.5">
+                    {t("orderMinimumShortfall", {
+                      shortfall: formatMoney(
+                        cart.order_minimum_shortfall,
+                        cart.currency,
+                      ),
+                    })}
+                  </p>
+                )}
+              </div>
             )}
 
             {!expressProcessing && (
               <div className="space-y-2">
-                <Button size="lg" className="w-full" asChild>
-                  <Link
-                    href={`${basePath}/checkout/${cart?.id}`}
-                    onClick={closeCart}
-                  >
+                {cart?.below_order_minimum ? (
+                  <Button size="lg" className="w-full" disabled>
                     {t("checkout")}
-                  </Link>
-                </Button>
+                  </Button>
+                ) : (
+                  <Button
+                    size="lg"
+                    className="w-full bg-[#0B2D6B] hover:bg-[#092457] text-white"
+                    asChild
+                  >
+                    <Link
+                      href={`${basePath}/checkout/${cart?.id}`}
+                      onClick={closeCart}
+                    >
+                      {t("checkout")}
+                    </Link>
+                  </Button>
+                )}
                 <Button size="lg" className="w-full" variant="link" asChild>
                   <Link href={`${basePath}/cart`} onClick={closeCart}>
                     {t("viewCart")}

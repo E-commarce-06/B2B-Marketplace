@@ -28,10 +28,12 @@ const SearchBar = dynamic(
 
 interface SearchToggleProps {
   basePath: string;
-  /** Left slot (e.g. mobile menu) */
+  /** Left slot (mobile menu trigger) */
   left: ReactNode;
-  /** Center slot (e.g. logo) */
+  /** Brand logo slot (centered on mobile, left-aligned on desktop) */
   center: ReactNode;
+  /** Desktop primary navigation links */
+  desktopNav?: ReactNode;
   /** Rendered before the search button in the right section */
   rightStart: ReactNode;
   /** Rendered after the search button in the right section */
@@ -42,6 +44,7 @@ export function SearchToggle({
   basePath,
   left,
   center,
+  desktopNav,
   rightStart,
   rightEnd,
 }: SearchToggleProps) {
@@ -55,7 +58,7 @@ export function SearchToggle({
   }, []);
 
   return (
-    <header className="sticky top-0 z-50 bg-white border-b border-gray-200 h-16 relative">
+    <header className="sticky top-0 z-50 bg-white border-b border-[#E5E7EB] h-18 relative">
       {/* Normal header content */}
       <div
         className={`absolute inset-0 transition-[opacity,transform] duration-300 ease-in-out ${
@@ -65,15 +68,25 @@ export function SearchToggle({
         }`}
       >
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 h-full">
-          <div className="flex items-center h-full w-full">
-            {/* Left section */}
-            <div className="flex items-center flex-1">{left}</div>
+          <div className="flex items-center justify-between h-full w-full gap-4">
+            {/* Left section: mobile menu trigger + logo on desktop */}
+            <div className="flex items-center gap-2 lg:flex-initial flex-1">
+              <div className="lg:hidden">{left}</div>
+              <div className="hidden lg:flex items-center">{center}</div>
+            </div>
 
-            {/* Center section */}
-            <div className="flex justify-center min-w-0">{center}</div>
+            {/* Mobile centered logo / Desktop primary navigation */}
+            <div className="flex justify-center min-w-0 lg:hidden">
+              {center}
+            </div>
+            {desktopNav && (
+              <div className="hidden lg:flex lg:items-center lg:justify-center lg:flex-1 min-w-0">
+                {desktopNav}
+              </div>
+            )}
 
             {/* Right section */}
-            <div className="flex items-center flex-1 justify-end space-x-2">
+            <div className="flex items-center flex-1 lg:flex-initial justify-end gap-1.5 sm:gap-2">
               {rightStart}
 
               {/* Search toggle */}
@@ -87,6 +100,7 @@ export function SearchToggle({
                 aria-label={t("openSearch")}
                 aria-expanded={searchOpen}
                 aria-controls="search-overlay"
+                className="text-[#0B2D6B]"
               >
                 <Search className="size-5" />
               </Button>
@@ -113,7 +127,7 @@ export function SearchToggle({
         onKeyDown={(e) => {
           if (e.key === "Escape") closeSearch();
         }}
-        className={`absolute inset-0 z-50 transition-[opacity,transform] duration-300 ease-in-out ${
+        className={`absolute inset-0 z-50 bg-white transition-[opacity,transform] duration-300 ease-in-out ${
           searchOpen
             ? "translate-y-0 opacity-100"
             : "-translate-y-4 opacity-0 pointer-events-none"

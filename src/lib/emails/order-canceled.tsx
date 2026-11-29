@@ -142,14 +142,14 @@ const container: React.CSSProperties = {
 const heading: React.CSSProperties = {
   fontSize: "24px",
   fontWeight: "bold",
-  color: "#111827",
+  color: "#0B2D6B",
   marginBottom: "8px",
 };
 
 const subheading: React.CSSProperties = {
   fontSize: "18px",
   fontWeight: "600",
-  color: "#111827",
+  color: "#0B2D6B",
   marginBottom: "16px",
 };
 
