@@ -37,6 +37,13 @@ export {
   setCartCookies,
   setRefreshToken,
 } from "./cookies";
+export {
+  type CachedFetchResult,
+  isStorefrontAuthGateError,
+  rehydrateFetchError,
+  type SerializedFetchError,
+  serializeFetchError,
+} from "./errors";
 // JWT helpers (expiry inspection, no signature verification)
 export { decodeJwtExp, isJwtExpired } from "./jwt";
 // Locale resolution (reads country/locale from cookies)
@@ -50,3 +57,4 @@ export {
   type Surface,
 } from "./surface";
 export type { SpreeNextConfig, SpreeNextOptions } from "./types";
+export { normalizeSpreeApiUrl } from "./url";

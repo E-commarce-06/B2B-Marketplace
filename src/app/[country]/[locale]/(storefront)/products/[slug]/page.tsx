@@ -1,10 +1,11 @@
-import { type Category, SpreeError } from "@spree/sdk";
+import type { Category } from "@spree/sdk";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { B2BCatalogGate } from "@/components/b2b/B2BCatalogGate";
 import { B2BSignInWall } from "@/components/b2b/B2BSignInWall";
 import { Breadcrumbs } from "@/components/navigation/Breadcrumbs";
+import { CatalogUnavailableState } from "@/components/products/CatalogUnavailableState";
 import { JsonLd } from "@/components/seo/JsonLd";
 import {
   getCachedProduct,
@@ -17,7 +18,7 @@ import {
   buildCanonicalUrl,
   buildProductJsonLd,
 } from "@/lib/seo";
-import { getAccessToken, isMarketplaceEnabled } from "@/lib/spree";
+import { isMarketplaceEnabled, isStorefrontAuthGateError } from "@/lib/spree";
 import { getStoreUrl } from "@/lib/store";
 import { ProductDetails } from "./ProductDetails";
 
@@ -88,14 +89,12 @@ async function ProductPageContent({
       marketplaceEnabled
         ? MARKETPLACE_PRODUCT_PAGE_EXPAND
         : PRODUCT_PAGE_EXPAND,
+      "dtc",
+      country,
+      locale,
     );
   } catch (error) {
-    const token = await getAccessToken();
-    const isAuthGate =
-      !token &&
-      error instanceof SpreeError &&
-      (error.status === 401 || error.status === 403);
-    if (isAuthGate) {
+    if (isStorefrontAuthGateError(error)) {
       return (
         <B2BSignInWall
           basePath={basePath}
@@ -104,7 +103,21 @@ async function ProductPageContent({
         />
       );
     }
-    notFound();
+    const status =
+      error && typeof error === "object" && "status" in error
+        ? (error as { status?: number }).status
+        : undefined;
+    if (status === 404) {
+      notFound();
+    }
+    console.error("ProductPage: failed to load product", error);
+    return (
+      <CatalogUnavailableState
+        basePath={basePath}
+        locale={locale}
+        retryHref={`${basePath}/products/${slug}`}
+      />
+    );
   }
 
   const storeUrl = getStoreUrl();

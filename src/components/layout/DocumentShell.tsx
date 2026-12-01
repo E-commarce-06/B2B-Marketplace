@@ -4,13 +4,14 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import localFont from "next/font/local";
 import { Suspense } from "react";
 import { localeDirection } from "@/i18n/locales";
+import { normalizeSpreeApiUrl } from "@/lib/spree/url";
 
 const gtmId = process.env.GTM_ID;
 const spreeApiOrigin = (() => {
+  const normalized = normalizeSpreeApiUrl(process.env.SPREE_API_URL ?? "");
+  if (!normalized) return undefined;
   try {
-    return process.env.SPREE_API_URL
-      ? new URL(process.env.SPREE_API_URL).origin
-      : undefined;
+    return new URL(normalized).origin;
   } catch {
     return undefined;
   }

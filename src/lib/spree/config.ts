@@ -1,6 +1,7 @@
 import { type Client, createClient } from "@spree/sdk";
 import type { Surface } from "./surface";
 import type { SpreeNextConfig } from "./types";
+import { normalizeSpreeApiUrl } from "./url";
 
 let _client: Client | null = null;
 let _config: SpreeNextConfig | null = null;
@@ -12,10 +13,16 @@ let _wholesaleClient: Client | null = null;
  * If not called, the client will auto-initialize from SPREE_API_URL and SPREE_PUBLISHABLE_KEY env vars.
  */
 export function initSpreeNext(config: SpreeNextConfig): void {
-  _config = config;
+  const normalizedBaseUrl = normalizeSpreeApiUrl(config.baseUrl);
+  const normalizedKey = config.publishableKey.trim();
+  _config = {
+    ...config,
+    baseUrl: normalizedBaseUrl,
+    publishableKey: normalizedKey,
+  };
   _client = createClient({
-    baseUrl: config.baseUrl,
-    publishableKey: config.publishableKey,
+    baseUrl: normalizedBaseUrl,
+    publishableKey: normalizedKey,
   });
 }
 
@@ -24,8 +31,8 @@ export function initSpreeNext(config: SpreeNextConfig): void {
  */
 export function getClient(): Client {
   if (!_client) {
-    const baseUrl = process.env.SPREE_API_URL;
-    const publishableKey = process.env.SPREE_PUBLISHABLE_KEY;
+    const baseUrl = normalizeSpreeApiUrl(process.env.SPREE_API_URL ?? "");
+    const publishableKey = process.env.SPREE_PUBLISHABLE_KEY?.trim();
     if (baseUrl && publishableKey) {
       initSpreeNext({ baseUrl, publishableKey });
     } else {

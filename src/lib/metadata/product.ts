@@ -22,7 +22,13 @@ export async function generateProductMetadata({
 }: ProductMetadataParams): Promise<Metadata> {
   let product;
   try {
-    product = await getCachedProduct(slug, PRODUCT_METADATA_EXPAND);
+    product = await getCachedProduct(
+      slug,
+      PRODUCT_METADATA_EXPAND,
+      "dtc",
+      country,
+      locale,
+    );
   } catch {
     return { title: "Product Not Found" };
   }

@@ -1,8 +1,18 @@
 "use server";
 
-import type { CategoryListParams, ProductListParams } from "@spree/sdk";
+import type {
+  CategoryListParams,
+  PaginatedResponse,
+  Product,
+  ProductListParams,
+} from "@spree/sdk";
 import { cacheLife, cacheTag } from "next/cache";
 import { getAccessToken, getClient, getLocaleOptions } from "@/lib/spree";
+import {
+  type CachedFetchResult,
+  rehydrateFetchError,
+  serializeFetchError,
+} from "@/lib/spree/errors";
 
 async function cachedListCategories(
   params: CategoryListParams | undefined,
@@ -36,32 +46,38 @@ export async function cachedGetCategory(
 export async function getCategory(
   idOrPermalink: string,
   params?: { expand?: string[] },
+  localeOptions?: { locale?: string; country?: string },
 ) {
-  const options = await getLocaleOptions();
+  const options = localeOptions ?? (await getLocaleOptions());
   return cachedGetCategory(idOrPermalink, params, options);
 }
 
-/**
- * Persistent cached category products fetch. Cache key is derived from
- * all function arguments (categoryId, params, locale, country, userToken).
- * Guest users pass undefined so the cache entry is shared.
- */
-async function cachedListCategoryProducts(
+async function cachedListCategoryProductsResult(
   categoryId: string,
   params: ProductListParams | undefined,
   options: { locale?: string; country?: string },
   userToken?: string,
-) {
+): Promise<CachedFetchResult<PaginatedResponse<Product>>> {
   "use cache: remote";
-  cacheLife("tenMinutes");
   cacheTag("products", `category-products:${categoryId}`);
-  return getClient().products.list(
-    { ...params, in_category: categoryId },
-    {
-      ...options,
-      ...(userToken ? { token: userToken } : undefined),
-    },
-  );
+  try {
+    const data = await getClient().products.list(
+      { ...params, in_category: categoryId },
+      {
+        ...options,
+        ...(userToken ? { token: userToken } : undefined),
+      },
+    );
+    if (data.data.length > 0) {
+      cacheLife("tenMinutes");
+    } else {
+      cacheLife("seconds");
+    }
+    return { ok: true, data };
+  } catch (error) {
+    cacheLife("seconds");
+    return { ok: false, error: serializeFetchError(error) };
+  }
 }
 
 export async function getCategoryProducts(
@@ -70,5 +86,32 @@ export async function getCategoryProducts(
 ) {
   const options = await getLocaleOptions();
   const userToken = await getAccessToken();
-  return cachedListCategoryProducts(categoryId, params, options, userToken);
+  const result = await cachedListCategoryProductsResult(
+    categoryId,
+    params,
+    options,
+    userToken,
+  );
+  if (!result.ok) {
+    throw rehydrateFetchError(result.error);
+  }
+  return result.data;
+}
+
+export async function getCategoryProductsForLocale(
+  categoryId: string,
+  options: { locale?: string; country?: string },
+  params?: ProductListParams,
+) {
+  const userToken = await getAccessToken();
+  const result = await cachedListCategoryProductsResult(
+    categoryId,
+    params,
+    options,
+    userToken,
+  );
+  if (!result.ok) {
+    throw rehydrateFetchError(result.error);
+  }
+  return result.data;
 }

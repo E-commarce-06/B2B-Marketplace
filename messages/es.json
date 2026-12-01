@@ -231,7 +231,11 @@
     "no": "No",
     "optionFilterChip": "{filter}: {value}",
     "minOrderBadge": "Min. {min} {unit}",
-    "batchStepHint": "Sold in increments of {step} {unit}"
+    "batchStepHint": "Sold in increments of {step} {unit}",
+    "catalogUnavailableTitle": "No se pudo cargar el catálogo",
+    "catalogUnavailableDescription": "No pudimos conectar con el servidor de la tienda en este momento. Inténtalo de nuevo en unos instantes.",
+    "retryListing": "Reintentar",
+    "browseCatalogAgain": "Volver al inicio"
   },
   "navigation": {
     "home": "Inicio",

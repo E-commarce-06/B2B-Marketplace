@@ -51,11 +51,31 @@ export const PRODUCT_CARD_EXPAND = ["default_variant"];
 export const MARKETPLACE_PRODUCT_CARD_EXPAND = ["default_variant", "seller"];
 
 export const getCachedProduct = cache(
-  (slugOrId: string, expand: string[], surface: Surface = "dtc") =>
-    getProduct(slugOrId, { expand }, surface),
+  (
+    slugOrId: string,
+    expand: string[],
+    surface: Surface = "dtc",
+    country?: string,
+    locale?: string,
+  ) =>
+    getProduct(
+      slugOrId,
+      { expand },
+      surface,
+      country || locale ? { country, locale } : undefined,
+    ),
 );
 
 export const getCachedCategory = cache(
-  (idOrPermalink: string, expand: string[]) =>
-    getCategory(idOrPermalink, { expand }),
+  (
+    idOrPermalink: string,
+    expand: string[],
+    country?: string,
+    locale?: string,
+  ) =>
+    getCategory(
+      idOrPermalink,
+      { expand },
+      country || locale ? { country, locale } : undefined,
+    ),
 );

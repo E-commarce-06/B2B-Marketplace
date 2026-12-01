@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductListing } from "@/components/products/ProductListing";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { getCategory, getCategoryProducts } from "@/lib/data/categories";
+import {
+  getCategory,
+  getCategoryProductsForLocale,
+} from "@/lib/data/categories";
 import { resolveCurrency } from "@/lib/data/markets";
-import { getProductFilters } from "@/lib/data/products";
+import { getProductFiltersForLocale } from "@/lib/data/products";
 import { generateCategoryMetadata } from "@/lib/metadata/category";
 import { buildBreadcrumbJsonLd } from "@/lib/seo";
 import { getStoreUrl } from "@/lib/store";
@@ -38,9 +41,13 @@ export default async function CategoryPage({
 
   let category;
   try {
-    category = await getCategory(fullPermalink, {
-      expand: ["ancestors", "children"],
-    });
+    category = await getCategory(
+      fullPermalink,
+      {
+        expand: ["ancestors", "children"],
+      },
+      { country, locale },
+    );
   } catch (error) {
     console.error("Failed to fetch category:", error);
     notFound();
@@ -54,11 +61,17 @@ export default async function CategoryPage({
   const currency = await resolveCurrency(country);
   const listingState = parseListingSearchParams(rawSearchParams);
 
-  // Pre-bind categoryId onto the server action so the client-side
-  // InfiniteProductList island gets a single-arg (params) fetcher it can
-  // call directly. Inline arrow closures don't serialize across the
-  // server→client boundary; `.bind()` on a server action reference does.
-  const fetchCategoryProducts = getCategoryProducts.bind(null, category.id);
+  // Pre-bind categoryId and locale options onto the server action so the
+  // client-side InfiniteProductList island gets a single-arg (params) fetcher.
+  const fetchCategoryProducts = getCategoryProductsForLocale.bind(
+    null,
+    category.id,
+    { country, locale },
+  );
+  const fetchCategoryFilters = getProductFiltersForLocale.bind(null, {
+    country,
+    locale,
+  });
 
   return (
     <div>
@@ -79,7 +92,7 @@ export default async function CategoryPage({
           categoryId={category.id}
           baseParams={{ in_category: category.id }}
           fetchProducts={fetchCategoryProducts}
-          fetchFilters={getProductFilters}
+          fetchFilters={fetchCategoryFilters}
         />
       </div>
     </div>

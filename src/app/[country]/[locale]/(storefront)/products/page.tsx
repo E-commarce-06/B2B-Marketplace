@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { ProductListing } from "@/components/products/ProductListing";
 import { resolveCurrency } from "@/lib/data/markets";
-import { getProductFilters, getProducts } from "@/lib/data/products";
+import {
+  getProductFiltersForLocale,
+  getProductsForLocale,
+} from "@/lib/data/products";
 import { generateProductsMetadata } from "@/lib/metadata/products";
 import { parseListingSearchParams } from "@/lib/utils/listing-search-params";
 
@@ -41,6 +44,12 @@ export default async function ProductsPage({
   const listId = query ? "search-results" : "all-products";
   const listName = query ? "Search Results" : "All Products";
 
+  const fetchProducts = getProductsForLocale.bind(null, { country, locale });
+  const fetchFilters = getProductFiltersForLocale.bind(null, {
+    country,
+    locale,
+  });
+
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div className="mb-8">
@@ -65,8 +74,8 @@ export default async function ProductsPage({
         locale={locale as Locale}
         listId={listId}
         listName={listName}
-        fetchProducts={getProducts}
-        fetchFilters={getProductFilters}
+        fetchProducts={fetchProducts}
+        fetchFilters={fetchFilters}
         emptyMessage={
           query ? t("noMatchingProducts", { query }) : t("tryAdjustingFilters")
         }

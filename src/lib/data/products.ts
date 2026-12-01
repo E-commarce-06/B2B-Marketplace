@@ -1,6 +1,6 @@
 "use server";
 
-import type { ProductListParams } from "@spree/sdk";
+import type { PaginatedResponse, Product, ProductListParams } from "@spree/sdk";
 import { cacheLife, cacheTag } from "next/cache";
 import {
   cacheTagSuffix,
@@ -10,6 +10,11 @@ import {
   getLocaleOptions,
   type Surface,
 } from "@/lib/spree";
+import {
+  type CachedFetchResult,
+  rehydrateFetchError,
+  serializeFetchError,
+} from "@/lib/spree/errors";
 
 /**
  * Cached product list fetch. Cache key is derived from all function
@@ -24,21 +29,49 @@ import {
  *   Guest users pass undefined. On the wholesale surface the token is
  *   always present — the channel 401s guests.
  */
+async function cachedListProductsResult(
+  params: ProductListParams | undefined,
+  options: { locale?: string; country?: string },
+  surface: Surface,
+  userToken?: string,
+): Promise<CachedFetchResult<PaginatedResponse<Product>>> {
+  "use cache: remote";
+  cacheTag(`products${cacheTagSuffix(surface)}`);
+  try {
+    const data = await getClientForSurface(surface).products.list(params, {
+      ...options,
+      // Forward JWT when present so gated B2B channels and company catalog
+      // pricing / MOQs resolve for authenticated buyers on every surface.
+      ...(userToken ? { token: userToken } : undefined),
+    });
+    if (data.data.length > 0) {
+      cacheLife("tenMinutes");
+    } else {
+      cacheLife("seconds");
+    }
+    return { ok: true, data };
+  } catch (error) {
+    cacheLife("seconds");
+    return { ok: false, error: serializeFetchError(error) };
+  }
+}
+
 export async function cachedListProducts(
   params: ProductListParams | undefined,
   options: { locale?: string; country?: string },
   surface: Surface,
   userToken?: string,
-) {
-  "use cache: remote";
-  cacheLife("tenMinutes");
-  cacheTag(`products${cacheTagSuffix(surface)}`);
-  return getClientForSurface(surface).products.list(params, {
-    ...options,
-    // Forward JWT when present so gated B2B channels and company catalog
-    // pricing / MOQs resolve for authenticated buyers on every surface.
-    ...(userToken ? { token: userToken } : undefined),
-  });
+): Promise<PaginatedResponse<Product>> {
+  const result = await cachedListProductsResult(
+    params,
+    options,
+    surface,
+    userToken,
+  );
+  if (!result.ok) {
+    throw rehydrateFetchError(result.error);
+  }
+  return result.data;
 }
 
 export async function getProducts(
@@ -48,6 +81,44 @@ export async function getProducts(
   const options = await getLocaleOptions();
   const userToken = await getAccessToken();
   return cachedListProducts(params, options, surface, userToken);
+}
+
+export async function getProductsForLocale(
+  options: { locale?: string; country?: string },
+  params?: ProductListParams,
+  surface: Surface = DEFAULT_SURFACE,
+) {
+  const userToken = await getAccessToken();
+  return cachedListProducts(params, options, surface, userToken);
+}
+
+async function cachedGetProductResult(
+  slugOrId: string,
+  expand: string[],
+  options: { locale?: string; country?: string },
+  surface: Surface,
+  userToken?: string,
+): Promise<CachedFetchResult<Product>> {
+  "use cache: remote";
+  cacheTag(
+    `products${cacheTagSuffix(surface)}`,
+    `product:${slugOrId}${cacheTagSuffix(surface)}`,
+  );
+  try {
+    const data = await getClientForSurface(surface).products.get(
+      slugOrId,
+      { expand },
+      {
+        ...options,
+        ...(userToken ? { token: userToken } : undefined),
+      },
+    );
+    cacheLife("tenMinutes");
+    return { ok: true, data };
+  } catch (error) {
+    cacheLife("seconds");
+    return { ok: false, error: serializeFetchError(error) };
+  }
 }
 
 /**
@@ -66,29 +137,27 @@ export async function cachedGetProduct(
   options: { locale?: string; country?: string },
   surface: Surface,
   userToken?: string,
-) {
-  "use cache: remote";
-  cacheLife("tenMinutes");
-  cacheTag(
-    `products${cacheTagSuffix(surface)}`,
-    `product:${slugOrId}${cacheTagSuffix(surface)}`,
-  );
-  return getClientForSurface(surface).products.get(
+): Promise<Product> {
+  const result = await cachedGetProductResult(
     slugOrId,
-    { expand },
-    {
-      ...options,
-      ...(userToken ? { token: userToken } : undefined),
-    },
+    expand,
+    options,
+    surface,
+    userToken,
   );
+  if (!result.ok) {
+    throw rehydrateFetchError(result.error);
+  }
+  return result.data;
 }
 
 export async function getProduct(
   slugOrId: string,
   params?: { expand?: string[] },
   surface: Surface = DEFAULT_SURFACE,
+  localeOptions?: { locale?: string; country?: string },
 ) {
-  const options = await getLocaleOptions();
+  const options = localeOptions ?? (await getLocaleOptions());
   const userToken = await getAccessToken();
   return cachedGetProduct(
     slugOrId,
@@ -119,6 +188,15 @@ export async function getProductFilters(
   surface: Surface = DEFAULT_SURFACE,
 ) {
   const options = await getLocaleOptions();
+  const userToken = await getAccessToken();
+  return cachedGetProductFilters(params, options, surface, userToken);
+}
+
+export async function getProductFiltersForLocale(
+  options: { locale?: string; country?: string },
+  params?: Record<string, unknown>,
+  surface: Surface = DEFAULT_SURFACE,
+) {
   const userToken = await getAccessToken();
   return cachedGetProductFilters(params, options, surface, userToken);
 }

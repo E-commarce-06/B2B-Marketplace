@@ -1,5 +1,6 @@
 import { B2BCatalogGate } from "@/components/b2b/B2BCatalogGate";
 import { B2BSignInWall } from "@/components/b2b/B2BSignInWall";
+import { CatalogUnavailableState } from "@/components/products/CatalogUnavailableState";
 import { LazyProductCarousel } from "@/components/products/LazyProductCarousel";
 import {
   MARKETPLACE_PRODUCT_CARD_EXPAND,
@@ -7,7 +8,11 @@ import {
   PRODUCT_CARD_FIELDS,
 } from "@/lib/data/cached";
 import { cachedListProducts } from "@/lib/data/products";
-import { getAccessToken, isMarketplaceEnabled } from "@/lib/spree";
+import {
+  getAccessToken,
+  isMarketplaceEnabled,
+  isStorefrontAuthGateError,
+} from "@/lib/spree";
 
 interface FeaturedProductsProps {
   basePath: string;
@@ -48,12 +53,23 @@ export async function FeaturedProducts({
         />
       </B2BCatalogGate>
     );
-  } catch {
+  } catch (error) {
+    if (isStorefrontAuthGateError(error)) {
+      return (
+        <B2BSignInWall
+          basePath={basePath}
+          locale={locale}
+          redirectPath={`${basePath}/products`}
+        />
+      );
+    }
+
+    console.error("FeaturedProducts: failed to load products", error);
     return (
-      <B2BSignInWall
+      <CatalogUnavailableState
         basePath={basePath}
         locale={locale}
-        redirectPath={`${basePath}/products`}
+        retryHref={`${basePath}/products`}
       />
     );
   }

@@ -10,8 +10,16 @@ import {
   SpreeError,
 } from "@spree/sdk";
 import { cacheLife, cacheTag } from "next/cache";
-import { getProductFilters } from "@/lib/data/products";
+import {
+  getProductFilters,
+  getProductFiltersForLocale,
+} from "@/lib/data/products";
 import { getAccessToken, getClient, getLocaleOptions } from "@/lib/spree";
+import {
+  type CachedFetchResult,
+  rehydrateFetchError,
+  serializeFetchError,
+} from "@/lib/spree/errors";
 
 type LocaleOptions = { locale?: string; country?: string };
 
@@ -52,7 +60,11 @@ export async function cachedListCollections(
       { fields: COLLECTION_CARD_FIELDS, ...params },
       options,
     );
-    cacheLife("tenMinutes");
+    if (response.data.length > 0) {
+      cacheLife("tenMinutes");
+    } else {
+      cacheLife("seconds");
+    }
     return response;
   } catch {
     cacheLife("minutes");
@@ -112,6 +124,35 @@ export async function getCollection(
   );
 }
 
+async function cachedListCollectionProductsResult(
+  collectionId: string,
+  params: ProductListParams | undefined,
+  options: LocaleOptions,
+  userToken?: string,
+): Promise<CachedFetchResult<PaginatedResponse<Product>>> {
+  "use cache: remote";
+  cacheTag("products", `collection-products:${collectionId}`);
+  try {
+    const data = await getClient().collections.products.list(
+      collectionId,
+      params,
+      {
+        ...options,
+        ...(userToken ? { token: userToken } : undefined),
+      },
+    );
+    if (data.data.length > 0) {
+      cacheLife("tenMinutes");
+    } else {
+      cacheLife("seconds");
+    }
+    return { ok: true, data };
+  } catch (error) {
+    cacheLife("seconds");
+    return { ok: false, error: serializeFetchError(error) };
+  }
+}
+
 /**
  * Persistent cached collection products fetch. Goes through the collection's
  * own products endpoint so that, with no `sort`, the merchant's chosen
@@ -123,13 +164,16 @@ export async function cachedListCollectionProducts(
   options: LocaleOptions,
   userToken?: string,
 ): Promise<PaginatedResponse<Product>> {
-  "use cache: remote";
-  cacheLife("tenMinutes");
-  cacheTag("products", `collection-products:${collectionId}`);
-  return getClient().collections.products.list(collectionId, params, {
-    ...options,
-    ...(userToken ? { token: userToken } : undefined),
-  });
+  const result = await cachedListCollectionProductsResult(
+    collectionId,
+    params,
+    options,
+    userToken,
+  );
+  if (!result.ok) {
+    throw rehydrateFetchError(result.error);
+  }
+  return result.data;
 }
 
 /**
@@ -146,6 +190,15 @@ export async function getCollectionProducts(
   return cachedListCollectionProducts(collectionId, params, options, userToken);
 }
 
+export async function getCollectionProductsForLocale(
+  collectionId: string,
+  options: LocaleOptions,
+  params?: ProductListParams,
+): Promise<PaginatedResponse<Product>> {
+  const userToken = await getAccessToken();
+  return cachedListCollectionProducts(collectionId, params, options, userToken);
+}
+
 /**
  * Facets for a collection's listing. `collection_id` scopes the counts to the
  * collection and makes `default_sort` the collection's own sort order.
@@ -155,4 +208,15 @@ export async function getCollectionFilters(
   params: Record<string, unknown>,
 ): Promise<ProductFiltersResponse> {
   return getProductFilters({ ...params, collection_id: collectionId });
+}
+
+export async function getCollectionFiltersForLocale(
+  collectionId: string,
+  options: LocaleOptions,
+  params: Record<string, unknown>,
+): Promise<ProductFiltersResponse> {
+  return getProductFiltersForLocale(options, {
+    ...params,
+    collection_id: collectionId,
+  });
 }

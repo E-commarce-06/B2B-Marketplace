@@ -231,7 +231,11 @@
     "no": "Nein",
     "optionFilterChip": "{filter}: {value}",
     "minOrderBadge": "Min. {min} {unit}",
-    "batchStepHint": "Sold in increments of {step} {unit}"
+    "batchStepHint": "Sold in increments of {step} {unit}",
+    "catalogUnavailableTitle": "Marktplatz-Katalog konnte nicht geladen werden",
+    "catalogUnavailableDescription": "Der Store-Server konnte gerade nicht erreicht werden. Bitte versuchen Sie es gleich erneut.",
+    "retryListing": "Erneut versuchen",
+    "browseCatalogAgain": "Zur Startseite"
   },
   "navigation": {
     "home": "Startseite",
