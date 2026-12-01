@@ -4,8 +4,8 @@ import { getTranslations } from "next-intl/server";
 import { ProductListing } from "@/components/products/ProductListing";
 import { SellerHeader } from "@/components/sellers/SellerHeader";
 import { resolveCurrency } from "@/lib/data/markets";
-import { getProductFilters } from "@/lib/data/products";
-import { getSeller, getSellerProducts } from "@/lib/data/sellers";
+import { getProductFiltersForLocale } from "@/lib/data/products";
+import { getSeller, getSellerProductsForLocale } from "@/lib/data/sellers";
 import { buildHreflangLanguages } from "@/lib/metadata/alternates";
 import { buildCanonicalUrl } from "@/lib/seo";
 import { isMarketplaceEnabled } from "@/lib/spree";
@@ -101,7 +101,14 @@ export default async function SellerPage({
   // Pre-bind the seller ID so the client InfiniteProductList island gets a
   // single-arg fetcher; `.bind()` on a server action serializes across the
   // server→client boundary where an inline closure would not.
-  const fetchSellerProducts = getSellerProducts.bind(null, seller.id);
+  const fetchSellerProducts = getSellerProductsForLocale.bind(null, seller.id, {
+    country,
+    locale,
+  });
+  const fetchSellerFilters = getProductFiltersForLocale.bind(null, {
+    country,
+    locale,
+  });
 
   return (
     <div className="pb-8">
@@ -130,7 +137,7 @@ export default async function SellerPage({
           listName={`Seller: ${seller.name}`}
           baseParams={{ seller_id_eq: seller.id }}
           fetchProducts={fetchSellerProducts}
-          fetchFilters={getProductFilters}
+          fetchFilters={fetchSellerFilters}
           emptyMessage={t("noProducts")}
         />
       </section>

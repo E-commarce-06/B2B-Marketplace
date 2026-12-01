@@ -231,7 +231,11 @@
     "no": "No",
     "optionFilterChip": "{filter}: {value}",
     "minOrderBadge": "Min. {min} {unit}",
-    "batchStepHint": "Sold in increments of {step} {unit}"
+    "batchStepHint": "Sold in increments of {step} {unit}",
+    "catalogUnavailableTitle": "Unable to load marketplace catalog",
+    "catalogUnavailableDescription": "The store backend could not be reached right now. Please try again in a moment.",
+    "retryListing": "Try again",
+    "browseCatalogAgain": "Back to home"
   },
   "navigation": {
     "home": "Home",

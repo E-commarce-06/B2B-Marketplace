@@ -5,8 +5,8 @@ import { CollectionHeader } from "@/components/collections/CollectionHeader";
 import { ProductListing } from "@/components/products/ProductListing";
 import {
   getCollection,
-  getCollectionFilters,
-  getCollectionProducts,
+  getCollectionFiltersForLocale,
+  getCollectionProductsForLocale,
 } from "@/lib/data/collections";
 import { resolveCurrency } from "@/lib/data/markets";
 import { generateCollectionMetadata } from "@/lib/metadata/collection";
@@ -44,14 +44,18 @@ export default async function CollectionPage({
   const basePath = `/${country}/${locale}`;
   const listingState = parseListingSearchParams(rawSearchParams);
 
-  // Pre-bind the collection ID so the client InfiniteProductList island gets
-  // a single-arg fetcher; `.bind()` on a server action serializes across the
-  // server→client boundary where an inline closure would not.
-  const fetchCollectionProducts = getCollectionProducts.bind(
+  // Pre-bind the collection ID and locale options so the client
+  // InfiniteProductList island gets a single-arg fetcher.
+  const fetchCollectionProducts = getCollectionProductsForLocale.bind(
     null,
     collection.id,
+    { country, locale },
   );
-  const fetchCollectionFilters = getCollectionFilters.bind(null, collection.id);
+  const fetchCollectionFilters = getCollectionFiltersForLocale.bind(
+    null,
+    collection.id,
+    { country, locale },
+  );
 
   return (
     <div className="pb-8">

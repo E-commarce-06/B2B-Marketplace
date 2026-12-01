@@ -1,7 +1,7 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { getClient } from "@/lib/spree";
+import { getClient, normalizeSpreeApiUrl } from "@/lib/spree";
 
 const SELLER_TOKEN_COOKIE = "hulum_seller_token";
 const SELLER_ID_COOKIE = "hulum_seller_id";
@@ -59,7 +59,9 @@ export type SellerSessionResult =
     };
 
 function apiBaseUrl(): string {
-  return (process.env.SPREE_API_URL || "https://localhost").replace(/\/+$/, "");
+  return (
+    normalizeSpreeApiUrl(process.env.SPREE_API_URL ?? "") || "https://localhost"
+  );
 }
 
 async function sellerFetch<T>(

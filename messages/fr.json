@@ -231,7 +231,11 @@
     "no": "Non",
     "optionFilterChip": "{filter} : {value}",
     "minOrderBadge": "Min. {min} {unit}",
-    "batchStepHint": "Sold in increments of {step} {unit}"
+    "batchStepHint": "Sold in increments of {step} {unit}",
+    "catalogUnavailableTitle": "Impossible de charger le catalogue",
+    "catalogUnavailableDescription": "Le serveur de la boutique est temporairement inaccessible. Veuillez réessayer dans un instant.",
+    "retryListing": "Réessayer",
+    "browseCatalogAgain": "Retour à l'accueil"
   },
   "navigation": {
     "home": "Accueil",

@@ -2,6 +2,7 @@ import { withSentryConfig } from "@sentry/nextjs";
 import type { NextConfig } from "next";
 import type { RemotePattern } from "next/dist/shared/lib/image-config";
 import createNextIntlPlugin from "next-intl/plugin";
+import { normalizeSpreeApiUrl } from "./src/lib/spree/url";
 
 const withNextIntl = createNextIntlPlugin();
 
@@ -17,9 +18,9 @@ const withNextIntl = createNextIntlPlugin();
  * neither variable is set (dev).
  */
 function spreeImagePatterns(): RemotePattern[] {
-  const raw = (
-    process.env.SPREE_IMAGES_URL || process.env.SPREE_API_URL
-  )?.trim();
+  const raw = normalizeSpreeApiUrl(
+    process.env.SPREE_IMAGES_URL || process.env.SPREE_API_URL || "",
+  );
   let hostname = "localhost";
   if (raw) {
     try {

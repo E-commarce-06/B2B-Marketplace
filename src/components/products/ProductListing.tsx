@@ -1,15 +1,15 @@
-import {
-  type PaginatedResponse,
-  type Product,
-  type ProductFiltersResponse,
-  type ProductListParams,
-  SpreeError,
+import type {
+  PaginatedResponse,
+  Product,
+  ProductFiltersResponse,
+  ProductListParams,
 } from "@spree/sdk";
 import { Search } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { type ReactElement, Suspense } from "react";
 import { B2BCatalogGate } from "@/components/b2b/B2BCatalogGate";
 import { B2BSignInWall } from "@/components/b2b/B2BSignInWall";
+import { CatalogUnavailableState } from "@/components/products/CatalogUnavailableState";
 import { InfiniteProductList } from "@/components/products/InfiniteProductList";
 import { ListingAnalytics } from "@/components/products/ListingAnalytics";
 import { ListingFilterBar } from "@/components/products/ListingFilterBar";
@@ -19,7 +19,7 @@ import {
   PRODUCT_CARD_EXPAND,
   PRODUCT_CARD_FIELDS,
 } from "@/lib/data/cached";
-import { getAccessToken, isMarketplaceEnabled } from "@/lib/spree";
+import { isMarketplaceEnabled, isStorefrontAuthGateError } from "@/lib/spree";
 import { getActiveFilterCount } from "@/lib/utils/filters";
 import {
   type ListingSearchParams,
@@ -113,12 +113,7 @@ async function ProductListingInner({
       }),
     ]);
   } catch (error) {
-    const token = await getAccessToken();
-    const isAuthGate =
-      !token ||
-      (error instanceof SpreeError &&
-        (error.status === 401 || error.status === 403));
-    if (isAuthGate) {
+    if (isStorefrontAuthGateError(error)) {
       return (
         <B2BSignInWall
           basePath={basePath}
@@ -127,7 +122,14 @@ async function ProductListingInner({
         />
       );
     }
-    throw error;
+    console.error("ProductListing: failed to load products", error);
+    return (
+      <CatalogUnavailableState
+        basePath={basePath}
+        locale={locale}
+        retryHref={`${basePath}/products`}
+      />
+    );
   }
 
   const products = productsResponse.data;
