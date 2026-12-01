@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   findMarketForCountry,
   getDefaultMarketLocaleTarget,
+  getMarketDefaultLocale,
   getMarketLocales,
   getMarketLocaleTargets,
   isLocaleEnabledForMarket,
@@ -64,6 +65,30 @@ describe("Market locale routes", () => {
     expect(getDefaultMarketLocaleTarget(markets)).toEqual({
       marketId: "market-1",
       country: "us",
+      locale: "en",
+    });
+  });
+
+  it("negotiates regional Spree locale codes and falls back to country_codes", () => {
+    const ethiopia = market({
+      id: "market-et",
+      currency: "ETB",
+      default_locale: "en-US",
+      supported_locales: ["en_ET" as unknown as Market["default_locale"], "am"],
+      country_codes: ["ET"],
+      countries: undefined,
+    });
+
+    expect(findMarketForCountry([ethiopia], "et")?.id).toBe("market-et");
+    expect(getMarketLocales(ethiopia)).toEqual(["en"]);
+    expect(getMarketDefaultLocale(ethiopia)).toBe("en");
+    expect(isLocaleEnabledForMarket(ethiopia, "en")).toBe(true);
+    expect(getMarketLocaleTargets([ethiopia])).toEqual([
+      { marketId: "market-et", country: "et", locale: "en" },
+    ]);
+    expect(getDefaultMarketLocaleTarget([ethiopia])).toEqual({
+      marketId: "market-et",
+      country: "et",
       locale: "en",
     });
   });

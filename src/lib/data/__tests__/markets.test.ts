@@ -47,6 +47,14 @@ describe("getStorefrontMarkets", () => {
     expect(getLocaleOptions).not.toHaveBeenCalled();
   });
 
+  it("resolves currency from country_codes when countries is omitted", async () => {
+    listMarkets.mockResolvedValueOnce({
+      data: [{ currency: "ETB", country_codes: ["ET"] }],
+    });
+
+    await expect(resolveCurrency("et")).resolves.toBe("ETB");
+  });
+
   it("surfaces market load failures outside the cache boundary and degrades resolveCurrency", async () => {
     listMarkets.mockRejectedValueOnce(new Error("Spree unconfigured"));
 

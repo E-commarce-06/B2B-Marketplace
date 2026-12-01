@@ -4,7 +4,13 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useCart } from "@/contexts/CartContext";
 import type { CountryWithMarket } from "@/contexts/StoreContext";
-import { matchLocale } from "@/i18n/normalize";
+import {
+  DEFAULT_LOCALE,
+  resolveSupportedLocale,
+  SUPPORTED_LOCALES,
+  type SupportedLocale,
+} from "@/i18n/locales";
+import { matchLocale, negotiateLocale } from "@/i18n/normalize";
 import { updateCartMarket } from "@/lib/data/checkout";
 import { rebaseAccountRedirectSearch } from "@/lib/utils/account-redirect";
 import { setStoreCookies } from "@/lib/utils/cookies";
@@ -43,10 +49,17 @@ export function useCountrySwitch({
   ): Promise<boolean> => {
     const nextCountry = entry.iso.toLowerCase();
     const activeCountry = currentCountry.toLowerCase();
-    const matchedLocale = matchLocale(locale, entry.supported_locales);
-    const newLocale =
-      entry.supported_locales.find((code) => code === matchedLocale) ??
+    const supportedLocales = entry.supported_locales ?? [];
+    const matchedLocale = matchLocale(locale, supportedLocales);
+    const candidateLocale =
+      supportedLocales.find((code) => code === matchedLocale) ??
       entry.default_locale;
+    const newLocale =
+      resolveSupportedLocale(candidateLocale) ??
+      (negotiateLocale(candidateLocale, SUPPORTED_LOCALES) as
+        | SupportedLocale
+        | undefined) ??
+      DEFAULT_LOCALE;
 
     if (isCountryNavigating) {
       return false;
