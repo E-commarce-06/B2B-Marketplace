@@ -200,4 +200,83 @@ describe("CountryLocaleLayout Market fallback", () => {
       }),
     ).rejects.toThrow("redirect:/us/en/products/coffee?sort=price");
   });
+
+  it("renders the storefront default locale instead of 404 when a Market has only unbundled locales", async () => {
+    mocks.getStorefrontMarkets.mockResolvedValue({
+      data: [
+        market({
+          id: "market-et",
+          name: "Ethiopia",
+          currency: "ETB",
+          default_locale: "am",
+          supported_locales: ["am"],
+          country_codes: ["ET"],
+          countries: [country("ET")],
+        }),
+      ],
+    });
+
+    await expect(
+      CountryLocaleLayoutContent({
+        children: <main />,
+        params: Promise.resolve({ country: "et", locale: "en" }),
+      }),
+    ).resolves.toBeDefined();
+    expect(mocks.notFound).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("redirects a non-default storefront locale to /country/en when a Market has no bundled locales", async () => {
+    mocks.getStorefrontMarkets.mockResolvedValue({
+      data: [
+        market({
+          id: "market-et",
+          name: "Ethiopia",
+          currency: "ETB",
+          default_locale: "am",
+          supported_locales: [],
+          country_codes: ["ET"],
+          countries: undefined,
+        }),
+      ],
+    });
+    mocks.headers.mockResolvedValue(
+      new Headers({
+        [REQUEST_PATHNAME_HEADER]: "/et/fr/products",
+      }),
+    );
+
+    await expect(
+      CountryLocaleLayoutContent({
+        children: <main />,
+        params: Promise.resolve({ country: "et", locale: "fr" }),
+      }),
+    ).rejects.toThrow("redirect:/et/en/products");
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it("accepts regional Spree locale variants like en-US for /et/en", async () => {
+    mocks.getStorefrontMarkets.mockResolvedValue({
+      data: [
+        market({
+          id: "market-et",
+          name: "Ethiopia",
+          currency: "ETB",
+          default_locale: "en-US",
+          supported_locales: ["en_US" as unknown as Market["default_locale"]],
+          country_codes: ["ET"],
+          countries: [country("ET")],
+        }),
+      ],
+    });
+
+    await expect(
+      CountryLocaleLayoutContent({
+        children: <main />,
+        params: Promise.resolve({ country: "et", locale: "en" }),
+      }),
+    ).resolves.toBeDefined();
+    expect(mocks.notFound).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
 });

@@ -41,7 +41,22 @@ function buildCountriesFromMarkets(
   const result: CountryWithMarket[] = [];
 
   for (const market of markets) {
-    for (const country of market.countries ?? []) {
+    const supportedLocales =
+      (market.supported_locales ?? []).length > 0
+        ? market.supported_locales
+        : [market.default_locale];
+    const marketCountries: Country[] =
+      market.countries && market.countries.length > 0
+        ? market.countries
+        : (market.country_codes ?? market.country_isos ?? []).map((iso) => ({
+            iso,
+            iso3: iso,
+            name: iso,
+            states_required: false,
+            zipcode_required: false,
+          }));
+
+    for (const country of marketCountries) {
       if (seen.has(country.iso)) continue;
       seen.add(country.iso);
 
@@ -49,10 +64,7 @@ function buildCountriesFromMarkets(
         ...country,
         currency: market.currency,
         default_locale: market.default_locale,
-        supported_locales:
-          market.supported_locales.length > 0
-            ? market.supported_locales
-            : [market.default_locale],
+        supported_locales: supportedLocales,
         marketId: market.id,
       });
     }

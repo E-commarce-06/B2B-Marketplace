@@ -16,6 +16,8 @@ import {
   DEFAULT_LOCALE,
   loadMessages,
   resolveSupportedLocale,
+  SUPPORTED_LOCALES,
+  type SupportedLocale,
 } from "@/i18n/locales";
 import {
   findMarketForCountry,
@@ -23,6 +25,7 @@ import {
   getMarketDefaultLocale,
   isLocaleEnabledForMarket,
 } from "@/i18n/markets";
+import { negotiateLocale } from "@/i18n/normalize";
 import {
   buildLocalizedRedirectPath,
   REQUEST_PATHNAME_HEADER,
@@ -169,11 +172,25 @@ export async function CountryLocaleLayoutContent({
   }
 
   // A globally available bundle is not necessarily enabled for every Market.
-  // Redirect to a renderable locale instead of letting an automatically
-  // negotiated country/locale combination become a storefront 404.
+  // Redirect to a renderable Market locale when one exists; if the Market's
+  // configured locales have no storefront bundle at all (for example Amharic or
+  // an empty list), keep rendering in the storefront's default bundle rather
+  // than returning a bare 404.
   if (!isLocaleEnabledForMarket(currentMarket, requestedLocale)) {
     const fallbackLocale = getMarketDefaultLocale(currentMarket);
-    if (!fallbackLocale) notFound();
+    if (!fallbackLocale) {
+      const configuredDefault = getDefaultLocale();
+      const storefrontFallbackLocale =
+        resolveSupportedLocale(configuredDefault) ??
+        (negotiateLocale(configuredDefault, SUPPORTED_LOCALES) as
+          | SupportedLocale
+          | undefined) ??
+        DEFAULT_LOCALE;
+      if (requestedLocale === storefrontFallbackLocale) {
+        return renderStorefront(markets);
+      }
+      return redirectToLocalizedRoute(country, storefrontFallbackLocale);
+    }
     return redirectToLocalizedRoute(country, fallbackLocale);
   }
 

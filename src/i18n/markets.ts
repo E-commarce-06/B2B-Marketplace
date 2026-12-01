@@ -2,13 +2,31 @@ import type { Market } from "@spree/sdk";
 import {
   DEFAULT_LOCALE,
   resolveSupportedLocale,
+  SUPPORTED_LOCALES,
   type SupportedLocale,
 } from "@/i18n/locales";
+import { negotiateLocale } from "@/i18n/normalize";
 
 export interface MarketLocaleTarget {
   marketId: string;
   country: string;
   locale: SupportedLocale;
+}
+
+function getMarketCountryIsos(market: Market): string[] {
+  if (market.countries && market.countries.length > 0) {
+    return market.countries.map((candidate) => candidate.iso);
+  }
+  return market.country_codes ?? market.country_isos ?? [];
+}
+
+function resolveMarketLocale(
+  value: string | undefined,
+): SupportedLocale | undefined {
+  return (
+    resolveSupportedLocale(value) ??
+    (negotiateLocale(value, SUPPORTED_LOCALES) as SupportedLocale | undefined)
+  );
 }
 
 export function findMarketForCountry(
@@ -17,8 +35,8 @@ export function findMarketForCountry(
 ): Market | undefined {
   const normalizedCountry = country.toLowerCase();
   return markets.find((market) =>
-    market.countries?.some(
-      (candidate) => candidate.iso.toLowerCase() === normalizedCountry,
+    getMarketCountryIsos(market).some(
+      (iso) => iso.toLowerCase() === normalizedCountry,
     ),
   );
 }
@@ -31,7 +49,7 @@ export function getMarketLocales(market: Market): SupportedLocale[] {
     market.default_locale,
     ...(market.supported_locales ?? []),
   ]) {
-    const locale = resolveSupportedLocale(candidate);
+    const locale = resolveMarketLocale(candidate);
     if (locale && !locales.includes(locale)) locales.push(locale);
   }
 
@@ -53,7 +71,7 @@ export function getMarketDefaultLocale(
   market: Market,
 ): SupportedLocale | undefined {
   const locales = getMarketLocales(market);
-  return resolveSupportedLocale(market.default_locale) ?? locales[0];
+  return resolveMarketLocale(market.default_locale) ?? locales[0];
 }
 
 /** Build every valid country/locale route exposed by the configured Markets. */
@@ -65,8 +83,8 @@ export function getMarketLocaleTargets(
 
   for (const market of markets) {
     const locales = getMarketLocales(market);
-    for (const country of market.countries ?? []) {
-      const countryIso = country.iso.toLowerCase();
+    for (const iso of getMarketCountryIsos(market)) {
+      const countryIso = iso.toLowerCase();
       for (const locale of locales) {
         const key = `${countryIso}/${locale.toLowerCase()}`;
         if (seen.has(key)) continue;
@@ -84,7 +102,9 @@ export function getDefaultMarketLocaleTarget(
   markets: Market[],
 ): MarketLocaleTarget | undefined {
   const defaultMarket = markets.find((market) => market.default) ?? markets[0];
-  const country = defaultMarket?.countries?.[0]?.iso.toLowerCase();
+  const country = defaultMarket
+    ? getMarketCountryIsos(defaultMarket)[0]?.toLowerCase()
+    : undefined;
   if (!defaultMarket || !country) return undefined;
 
   const defaultLocale = getMarketDefaultLocale(defaultMarket) ?? DEFAULT_LOCALE;

@@ -81,7 +81,10 @@ export async function resolveCurrency(
     const { data: markets } = await getStorefrontMarkets();
     const iso = country.toLowerCase();
     for (const market of markets) {
-      const match = market.countries?.some((c) => c.iso.toLowerCase() === iso);
+      const match =
+        market.countries?.some((c) => c.iso.toLowerCase() === iso) ||
+        market.country_codes?.some((c) => c.toLowerCase() === iso) ||
+        market.country_isos?.some((c) => c.toLowerCase() === iso);
       if (match) return market.currency;
     }
     return undefined;
