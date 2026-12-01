@@ -38,6 +38,7 @@ import {
   cachedListCollections,
   getCollectionFilters,
   getCollectionProducts,
+  getCollections,
 } from "@/lib/data/collections";
 
 const options = { country: "us", locale: "en" };
@@ -108,5 +109,14 @@ describe("collections data", () => {
       "q[in_stock]": true,
       collection_id: "coll_1",
     });
+  });
+
+  it("falls back to an empty page without crashing prerender when listing fails", async () => {
+    listCollections.mockRejectedValueOnce(new Error("Spree offline"));
+
+    const result = await getCollections({ page: 1 }, options);
+    expect(result.data).toEqual([]);
+    expect(result.meta.count).toBe(0);
+    expect(cacheLife).toHaveBeenLastCalledWith("minutes");
   });
 });

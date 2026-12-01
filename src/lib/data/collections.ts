@@ -26,17 +26,38 @@ const COLLECTION_CARD_FIELDS = [
   "square_image_url",
 ];
 
+const EMPTY_COLLECTIONS_RESPONSE: PaginatedResponse<Collection> = {
+  data: [],
+  meta: {
+    page: 1,
+    limit: 25,
+    count: 0,
+    pages: 0,
+    from: 0,
+    to: 0,
+    in: 0,
+    previous: null,
+    next: null,
+  },
+};
+
 export async function cachedListCollections(
   params: CollectionListParams,
   options: LocaleOptions,
-): Promise<PaginatedResponse<Collection>> {
+): Promise<PaginatedResponse<Collection> | null> {
   "use cache: remote";
-  cacheLife("tenMinutes");
   cacheTag("collections");
-  return getClient().collections.list(
-    { fields: COLLECTION_CARD_FIELDS, ...params },
-    options,
-  );
+  try {
+    const response = await getClient().collections.list(
+      { fields: COLLECTION_CARD_FIELDS, ...params },
+      options,
+    );
+    cacheLife("tenMinutes");
+    return response;
+  } catch {
+    cacheLife("minutes");
+    return null;
+  }
 }
 
 /** Pass the route's `{ country, locale }`; cookies are the fallback. */
@@ -44,7 +65,11 @@ export async function getCollections(
   params: CollectionListParams = {},
   options?: LocaleOptions,
 ): Promise<PaginatedResponse<Collection>> {
-  return cachedListCollections(params, options ?? (await getLocaleOptions()));
+  const response = await cachedListCollections(
+    params,
+    options ?? (await getLocaleOptions()),
+  );
+  return response ?? EMPTY_COLLECTIONS_RESPONSE;
 }
 
 /**
