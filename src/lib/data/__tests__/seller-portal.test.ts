@@ -61,13 +61,40 @@ describe("seller-portal server actions", () => {
   });
 
   describe("registerSupplierCompany", () => {
-    it("never creates a storefront customer and fails honestly when admin credentials are missing", async () => {
+    it("never creates a storefront customer and hides internal config details when admin credentials are missing", async () => {
       const result = await registerSupplierCompany(baseInput);
 
       expect(mockCustomersCreate).not.toHaveBeenCalled();
       expect(result.success).toBe(false);
       if (!result.success) {
-        expect(result.error).toContain("SPREE_ADMIN_TOKEN");
+        expect(result.error).toMatch(/temporarily unavailable/i);
+        expect(result.error).not.toMatch(/SPREE_|Spree Admin|secret|admin/i);
+      }
+    });
+
+    it("never exposes internal admin store-access or env diagnostics to the storefront UI on failure", async () => {
+      vi.stubEnv("SPREE_ADMIN_EMAIL", "admin@hulum.et");
+      vi.stubEnv("SPREE_ADMIN_PASSWORD", "admin-pass");
+
+      const fetchMock = vi.fn().mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            token: "admin-jwt",
+            user: { stores: [] },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const result = await registerSupplierCompany(baseInput);
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).not.toMatch(
+          /SPREE_|Spree Admin|staff\/admin|secret|store_access/i,
+        );
+        expect(result.error).toMatch(/support team|try again later/i);
       }
     });
 
