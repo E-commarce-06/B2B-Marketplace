@@ -16,19 +16,33 @@ export type AdminFetchResult<T> =
   | { ok: true; status: number; data: T }
   | { ok: false; status: number; code?: string; error: string };
 
+interface AdminStoreSummary {
+  id: string;
+  name?: string;
+  code?: string;
+}
+
 interface CachedAdminJwt {
   cacheKey: string;
   token: string;
   expiresAtMs: number;
+  stores?: AdminStoreSummary[];
+}
+
+interface CachedStoreId {
+  cacheKey: string;
+  storeId: string;
 }
 
 const JWT_EXPIRY_BUFFER_MS = 30_000;
 const DEFAULT_ADMIN_JWT_TTL_MS = 4 * 60 * 1000;
 
 let cachedAdminJwt: CachedAdminJwt | null = null;
+let cachedStoreIdByKey: CachedStoreId | null = null;
 
 export function resetAdminAuthCache(): void {
   cachedAdminJwt = null;
+  cachedStoreIdByKey = null;
 }
 
 function getApiBaseUrl(): string {
@@ -157,12 +171,58 @@ export function extractSpreeApiError(
   };
 }
 
+/**
+ * Resolves the prefixed `store_...` ID for Spree 6's `X-Spree-Store-Id` header.
+ * Spree Admin JWTs are store-agnostic and fall back to `Spree::Store.default`
+ * when `X-Spree-Store-Id` is omitted, which causes 403 "You do not have access
+ * to this store." on multi-store / Spree Cloud setups where the storefront's
+ * store is not `Spree::Store.default`.
+ */
+async function resolveStorefrontStoreId(
+  baseUrl: string,
+): Promise<string | null> {
+  const explicitStoreId = process.env.SPREE_STORE_ID?.trim();
+  if (explicitStoreId) return explicitStoreId;
+
+  const publishableKey = process.env.SPREE_PUBLISHABLE_KEY?.trim();
+  if (!publishableKey?.startsWith("pk_")) {
+    return null;
+  }
+
+  const cacheKey = `${baseUrl}|${publishableKey}`;
+  if (cachedStoreIdByKey && cachedStoreIdByKey.cacheKey === cacheKey) {
+    return cachedStoreIdByKey.storeId;
+  }
+
+  try {
+    const res = await fetch(`${baseUrl}/api/v3/store/store`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "X-Spree-Api-Key": publishableKey,
+      },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as { id?: string };
+    const storeId = typeof data.id === "string" ? data.id.trim() : "";
+    if (!storeId) return null;
+
+    cachedStoreIdByKey = { cacheKey, storeId };
+    return storeId;
+  } catch {
+    return null;
+  }
+}
+
 async function loginAdminUser(
   baseUrl: string,
   credentials: { email: string; password: string },
   forceRefresh = false,
 ): Promise<
-  { ok: true; token: string } | { ok: false; status: number; error: string }
+  | { ok: true; token: string; stores?: AdminStoreSummary[] }
+  | { ok: false; status: number; error: string }
 > {
   const cacheKey = `${baseUrl}|${credentials.email.toLowerCase()}`;
   if (
@@ -171,7 +231,11 @@ async function loginAdminUser(
     cachedAdminJwt.cacheKey === cacheKey &&
     cachedAdminJwt.expiresAtMs - JWT_EXPIRY_BUFFER_MS > Date.now()
   ) {
-    return { ok: true, token: cachedAdminJwt.token };
+    return {
+      ok: true,
+      token: cachedAdminJwt.token,
+      stores: cachedAdminJwt.stores,
+    };
   }
 
   try {
@@ -200,7 +264,10 @@ async function loginAdminUser(
       return { ok: false, status: res.status, error: parsed.message };
     }
 
-    const data = (await res.json()) as { token?: string };
+    const data = (await res.json()) as {
+      token?: string;
+      user?: { stores?: AdminStoreSummary[] };
+    };
     if (!data.token) {
       return {
         ok: false,
@@ -209,14 +276,22 @@ async function loginAdminUser(
       };
     }
 
+    const stores = Array.isArray(data.user?.stores)
+      ? data.user.stores.filter(
+          (s): s is AdminStoreSummary =>
+            Boolean(s) && typeof s.id === "string" && s.id.length > 0,
+        )
+      : undefined;
+
     const expSec = decodeJwtExp(data.token);
     cachedAdminJwt = {
       cacheKey,
       token: data.token,
       expiresAtMs:
         expSec !== null ? expSec * 1000 : Date.now() + DEFAULT_ADMIN_JWT_TTL_MS,
+      stores,
     };
-    return { ok: true, token: data.token };
+    return { ok: true, token: data.token, stores };
   } catch (error) {
     return {
       ok: false,
@@ -227,6 +302,61 @@ async function loginAdminUser(
           : "Unable to connect to Spree Admin auth endpoint.",
     };
   }
+}
+
+async function buildUserAdminHeaders(
+  baseUrl: string,
+  options: {
+    token: string;
+    stores?: AdminStoreSummary[];
+    usedLoginCache: boolean;
+  },
+): Promise<
+  | {
+      ok: true;
+      headers: Record<string, string>;
+      usedLoginCache: boolean;
+    }
+  | { ok: false; status: number; code?: string; error: string }
+> {
+  const targetStoreId = await resolveStorefrontStoreId(baseUrl);
+  const { stores } = options;
+
+  if (stores) {
+    if (stores.length === 0) {
+      return {
+        ok: false,
+        status: 403,
+        code: "no_store_access",
+        error:
+          "This SPREE_ADMIN_EMAIL user does not have a staff/admin role on any Spree store. Grant them store access in Spree Admin → Settings → Users & permissions → Staff, or configure SPREE_ADMIN_SECRET_KEY (sk_...).",
+      };
+    }
+
+    if (targetStoreId && !stores.some((s) => s.id === targetStoreId)) {
+      const storeNames = stores
+        .map((s) => (s.name ? `${s.name} (${s.id})` : s.id))
+        .join(", ");
+      return {
+        ok: false,
+        status: 403,
+        code: "store_access_mismatch",
+        error: `SPREE_ADMIN_EMAIL does not have access to the storefront store (${targetStoreId}). It only has access to: ${storeNames}. Add this admin user under Settings → Users & permissions → Staff on that store, or configure SPREE_ADMIN_SECRET_KEY (sk_...).`,
+      };
+    }
+  }
+
+  const effectiveStoreId = targetStoreId || stores?.[0]?.id || null;
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${options.token}`,
+    ...(effectiveStoreId ? { "X-Spree-Store-Id": effectiveStoreId } : {}),
+  };
+
+  return {
+    ok: true,
+    headers,
+    usedLoginCache: options.usedLoginCache,
+  };
 }
 
 async function resolveAdminHeaders(
@@ -274,11 +404,10 @@ async function resolveAdminHeaders(
 
   if (authMode === "user") {
     if (bearerToken) {
-      return {
-        ok: true,
-        headers: { Authorization: `Bearer ${bearerToken}` },
+      return buildUserAdminHeaders(baseUrl, {
+        token: bearerToken,
         usedLoginCache: false,
-      };
+      });
     }
     if (loginCreds) {
       const loginRes = await loginAdminUser(
@@ -294,11 +423,11 @@ async function resolveAdminHeaders(
           error: loginRes.error,
         };
       }
-      return {
-        ok: true,
-        headers: { Authorization: `Bearer ${loginRes.token}` },
+      return buildUserAdminHeaders(baseUrl, {
+        token: loginRes.token,
+        stores: loginRes.stores,
         usedLoginCache: true,
-      };
+      });
     }
     return {
       ok: false,
@@ -319,11 +448,10 @@ async function resolveAdminHeaders(
     };
   }
   if (bearerToken) {
-    return {
-      ok: true,
-      headers: { Authorization: `Bearer ${bearerToken}` },
+    return buildUserAdminHeaders(baseUrl, {
+      token: bearerToken,
       usedLoginCache: false,
-    };
+    });
   }
   if (loginCreds) {
     const loginRes = await loginAdminUser(
@@ -339,11 +467,11 @@ async function resolveAdminHeaders(
         error: loginRes.error,
       };
     }
-    return {
-      ok: true,
-      headers: { Authorization: `Bearer ${loginRes.token}` },
+    return buildUserAdminHeaders(baseUrl, {
+      token: loginRes.token,
+      stores: loginRes.stores,
       usedLoginCache: true,
-    };
+    });
   }
 
   return {

@@ -11,7 +11,7 @@ import {
   isStorefrontAuthGateError,
   normalizeSpreeApiUrl,
 } from "@/lib/spree";
-import { getAdminConfigStatus } from "@/lib/spree/admin";
+import { adminFetch, getAdminConfigStatus } from "@/lib/spree/admin";
 import { getDefaultCountry, getDefaultLocale, getStoreUrl } from "@/lib/store";
 
 const PROBE_TIMEOUT_MS = 5000;
@@ -286,6 +286,34 @@ export async function GET(request: Request): Promise<NextResponse> {
     );
   }
 
+  let adminProbe:
+    | { ok: true; status: number }
+    | { ok: false; status: number; code?: string; error: string }
+    | { ok: false; skipped: true; reason: string };
+
+  if (store.ok && adminStatus.adminProvisioningConfigured) {
+    const res = await adminFetch<{ data?: unknown[] }>("/sellers?limit=1", {
+      authMode: adminStatus.adminInviteConfigured ? "user" : "any",
+    });
+    adminProbe = res.ok
+      ? { ok: true, status: res.status }
+      : { ok: false, status: res.status, code: res.code, error: res.error };
+
+    if (!adminProbe.ok) {
+      diagnostics.push(
+        `Spree Admin provisioning check failed (${adminProbe.status}): ${adminProbe.error}`,
+      );
+    }
+  } else {
+    adminProbe = {
+      ok: false,
+      skipped: true,
+      reason: adminStatus.adminProvisioningConfigured
+        ? "Store probe failed"
+        : "Not configured",
+    };
+  }
+
   let status: "ok" | "empty" | "gated" | "error" = "ok";
   if (!store.ok) {
     status = "error";
@@ -310,6 +338,7 @@ export async function GET(request: Request): Promise<NextResponse> {
         productsLocalized,
         collections,
         categories,
+        admin: adminProbe,
       },
       diagnostics,
     },

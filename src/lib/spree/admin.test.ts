@@ -182,4 +182,103 @@ describe("Spree 6 Admin API helper", () => {
       expect(res.error).toContain("slug has already been taken");
     }
   });
+
+  it("resolves X-Spree-Store-Id from SPREE_PUBLISHABLE_KEY and attaches it to Admin JWT calls", async () => {
+    vi.stubEnv("SPREE_PUBLISHABLE_KEY", "pk_store_2");
+    vi.stubEnv("SPREE_ADMIN_EMAIL", "admin@hulum.test");
+    vi.stubEnv("SPREE_ADMIN_PASSWORD", "super-secret");
+
+    const fetchMock = vi
+      .fn()
+      // 1. Admin login returns user.stores containing store_2 (not Store.default!)
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            token: "jwt-multi-store",
+            user: {
+              stores: [{ id: "store_2", name: "HULUM B2B", code: "hulum" }],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      // 2. GET /api/v3/store/store resolves store_2 from pk_store_2
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "store_2", name: "HULUM B2B" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      // 3. POST /api/v3/admin/sellers receives X-Spree-Store-Id: store_2
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "sell_store_2" }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await adminFetch<{ id: string }>("/sellers", {
+      method: "POST",
+      authMode: "user",
+      body: { name: "Arkeo Net" },
+    });
+
+    expect(res).toEqual({
+      ok: true,
+      status: 201,
+      data: { id: "sell_store_2" },
+    });
+
+    const [sellerUrl, sellerInit] = fetchMock.mock.calls[2] as [
+      string,
+      RequestInit,
+    ];
+    expect(sellerUrl).toBe("https://spree.example.test/api/v3/admin/sellers");
+    const headers = sellerInit.headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer jwt-multi-store");
+    expect(headers["X-Spree-Store-Id"]).toBe("store_2");
+  });
+
+  it("reports a clear error when SPREE_ADMIN_EMAIL lacks access to the storefront store", async () => {
+    vi.stubEnv("SPREE_PUBLISHABLE_KEY", "pk_hulum");
+    vi.stubEnv("SPREE_ADMIN_EMAIL", "wrong-store@hulum.test");
+    vi.stubEnv("SPREE_ADMIN_PASSWORD", "super-secret");
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            token: "jwt-other",
+            user: {
+              stores: [{ id: "store_other", name: "Other Store" }],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "store_hulum", name: "HULUM" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await adminFetch("/sellers", {
+      method: "POST",
+      authMode: "user",
+      body: { name: "Arkeo Net" },
+    });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.status).toBe(403);
+      expect(res.code).toBe("store_access_mismatch");
+      expect(res.error).toContain("store_hulum");
+      expect(res.error).toContain("store_other");
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });
