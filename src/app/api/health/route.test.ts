@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { SpreeError } from "@spree/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetAdminAuthCache } from "@/lib/spree/admin";
 
 const {
   mockStoreGet,
@@ -44,6 +45,7 @@ import { GET } from "./route";
 describe("GET /api/health", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetAdminAuthCache();
     vi.stubEnv("SPREE_API_URL", "https://api.hulum.test");
     vi.stubEnv("SPREE_PUBLISHABLE_KEY", "pk_test_123");
     vi.stubEnv("SPREE_MARKETPLACE_ENABLED", "true");
@@ -53,6 +55,7 @@ describe("GET /api/health", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("reports healthy status when store and localized products succeed", async () => {
@@ -198,5 +201,52 @@ describe("GET /api/health", () => {
     expect(body.config.adminProvisioningConfigured).toBe(false);
     expect(body.config.adminInviteConfigured).toBe(false);
     expect(body.diagnostics.join(" ")).toContain("SPREE_ADMIN_TOKEN");
+  });
+
+  it("probes Spree Admin access with X-Spree-Store-Id when admin credentials are set", async () => {
+    vi.stubEnv("SPREE_ADMIN_EMAIL", "admin@hulum.et");
+    vi.stubEnv("SPREE_ADMIN_PASSWORD", "pass123");
+
+    mockStoreGet.mockResolvedValue({ id: "store_hulum", name: "HULUM" });
+    mockMarketsList.mockResolvedValue({ data: [] });
+    mockProductsList.mockResolvedValue({
+      data: [{ id: "prod_1" }],
+      meta: { count: 1 },
+    });
+    mockCollectionsList.mockResolvedValue({ data: [], meta: { count: 0 } });
+    mockCategoriesList.mockResolvedValue({ data: [], meta: { count: 0 } });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            token: "admin-jwt",
+            user: { stores: [{ id: "store_hulum", name: "HULUM" }] },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "store_hulum", name: "HULUM" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await GET(
+      new Request("https://hulum1.vercel.app/api/health"),
+    );
+    const body = await response.json();
+
+    expect(body.probes.admin).toEqual({ ok: true, status: 200 });
+    expect(body.diagnostics).toEqual([]);
   });
 });
