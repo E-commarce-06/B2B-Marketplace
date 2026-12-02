@@ -90,8 +90,14 @@ export default function RegisterPage() {
         ...(firstName && { first_name: firstName }),
         ...(lastName && { last_name: lastName }),
         ...(phone && { phone }),
-        ...(companyName && {
-          metadata: { company_name: companyName, account_role: "buyer" },
+        ...(companyName.trim() && { company_name: companyName.trim() }),
+        terms_of_service: policyConsent,
+        ...(companyName.trim() && {
+          metadata: {
+            company_name: companyName.trim(),
+            account_role: "buyer",
+            ...(phone.trim() && { contact_phone: phone.trim() }),
+          },
         }),
       });
       if (result.success) {

@@ -11,6 +11,7 @@ import {
   isStorefrontAuthGateError,
   normalizeSpreeApiUrl,
 } from "@/lib/spree";
+import { getAdminConfigStatus } from "@/lib/spree/admin";
 import { getDefaultCountry, getDefaultLocale, getStoreUrl } from "@/lib/store";
 
 const PROBE_TIMEOUT_MS = 5000;
@@ -82,6 +83,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   const marketplaceEnabled = isMarketplaceEnabled();
   const wholesaleChannel = getWholesaleChannelCode();
   const webhookConfigured = Boolean(process.env.SPREE_WEBHOOK_SECRET?.trim());
+  const adminStatus = getAdminConfigStatus();
   const siteUrl = getStoreUrl() ?? null;
 
   const baseConfig = {
@@ -92,6 +94,10 @@ export async function GET(request: Request): Promise<NextResponse> {
     marketplaceEnabled,
     wholesaleChannel,
     webhookConfigured,
+    adminProvisioningConfigured: adminStatus.adminProvisioningConfigured,
+    adminInviteConfigured: adminStatus.adminInviteConfigured,
+    adminTokenKind: adminStatus.tokenKind,
+    adminCredentialsConfigured: adminStatus.hasAdminCredentials,
     siteUrl,
     targetCountry,
     targetLocale,
@@ -271,6 +277,12 @@ export async function GET(request: Request): Promise<NextResponse> {
   if (baseConfig.apiUrlNormalized) {
     diagnostics.push(
       "SPREE_API_URL included a suffix or missing scheme and was normalized automatically.",
+    );
+  }
+
+  if (adminStatus.tokenKind === "publishable_invalid") {
+    diagnostics.push(
+      "SPREE_ADMIN_TOKEN / SPREE_ADMIN_SECRET_KEY starts with pk_ (a storefront publishable key). Admin API calls require an sk_ secret key, an Admin Bearer JWT/OAuth token, or SPREE_ADMIN_EMAIL + SPREE_ADMIN_PASSWORD.",
     );
   }
 

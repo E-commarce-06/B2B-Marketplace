@@ -177,4 +177,26 @@ describe("GET /api/health", () => {
     expect(body.status).toBe("error");
     expect(body.diagnostics.join(" ")).toContain("401 invalid_token");
   });
+
+  it("reports admin provisioning status booleans and flags pk_ keys in SPREE_ADMIN_TOKEN", async () => {
+    vi.stubEnv("SPREE_ADMIN_TOKEN", "pk_not_an_admin_key");
+    mockStoreGet.mockResolvedValue({ id: "store_1", name: "HULUM" });
+    mockMarketsList.mockResolvedValue({ data: [] });
+    mockProductsList.mockResolvedValue({
+      data: [{ id: "prod_1" }],
+      meta: { count: 1 },
+    });
+    mockCollectionsList.mockResolvedValue({ data: [], meta: { count: 0 } });
+    mockCategoriesList.mockResolvedValue({ data: [], meta: { count: 0 } });
+
+    const response = await GET(
+      new Request("https://hulum1.vercel.app/api/health"),
+    );
+    const body = await response.json();
+
+    expect(body.config.adminTokenKind).toBe("publishable_invalid");
+    expect(body.config.adminProvisioningConfigured).toBe(false);
+    expect(body.config.adminInviteConfigured).toBe(false);
+    expect(body.diagnostics.join(" ")).toContain("SPREE_ADMIN_TOKEN");
+  });
 });

@@ -882,12 +882,20 @@
     "phoneLabel": "Business Phone",
     "submitting": "Submitting application…",
     "submit": "Register Supplier Company",
-    "provisionedTitle": "Supplier Account Provisioned!",
-    "provisionedDescription": "Your supplier profile for {company} has been created and an invitation has been sent. You can sign in to the Supplier Portal now.",
+    "provisionedTitle": "Portal Dostawcy Gotowy!",
+    "provisionedDescription": "Twoja firma dostawcy {company} została zarejestrowana w Spree, a sesja Portalu Dostawcy jest aktywna. Możesz od razu dodawać produkty B2B.",
     "receivedTitle": "Supplier Application Received",
-    "receivedDescription": "Thank you for registering {company}. Your user account is active and our team will link your supplier storefront for catalog publishing.",
+    "receivedDescription": "Dziękujemy za rejestrację firmy {company}. Administrator może dokończyć zaproszenie w Spree Admin → Sellers.",
     "openSellerPortal": "Go to Supplier Portal",
-    "browseCatalog": "Browse Marketplace"
+    "browseCatalog": "Browse Marketplace",
+    "sameEmailAllowedNote": "Możesz użyć tego samego adresu e-mail co w istniejącym koncie kupującego HULUM — konta dostawców są zarządzane oddzielnie.",
+    "invitedTitle": "Zaproszenie Dostawcy Utworzone!",
+    "invitedDescription": "Profil dostawcy dla {company} został utworzony, a zaproszenie wysłane na adres {email}. Zaakceptuj zaproszenie, aby aktywować dostęp.",
+    "existingAccountTitle": "Zaproszono Istniejące Konto Sprzedawcy",
+    "existingAccountDescription": "Firma {company} została utworzona, a adres {email} zaproszony. Ponieważ ten e-mail ma już konto sprzedawcy/admina Spree, zaakceptuj zaproszenie dotychczasowym hasłem.",
+    "pendingInviteTitle": "Profil Utworzony — Oczekuje na Zaproszenie Admina",
+    "pendingInviteDescription": "Firma {company} została utworzona w Spree Admin → Sellers. Poproś administratora o wysłanie zaproszenia (lub skonfiguruj SPREE_ADMIN_EMAIL / SPREE_ADMIN_PASSWORD dla automatycznych zaproszeń).",
+    "acceptInvitationCta": "Zaakceptuj zaproszenie dostawcy"
   },
   "sellerPortal": {
     "badge": "HULUM Supplier Portal",
@@ -926,6 +934,22 @@
     "catalogTitle": "Your Listed Products ({count})",
     "catalogSubtitle": "Drafts, pending submissions, and active wholesale listings for this supplier.",
     "emptyCatalog": "No products listed yet. Create your first B2B product on the left.",
-    "submitReview": "Submit for Review"
+    "submitReview": "Submit for Review",
+    "separateAccountNotice": "Uwaga: konta kupujących nie mogą się tu logować. Wymagane jest zaakceptowane zaproszenie sprzedawcy.",
+    "onboardingTitle": "Weryfikacja i Wdrożenie Dostawcy",
+    "onboardingProgress": "Ukończono {done} z {total} wymagań",
+    "submittingOnboarding": "Wysyłanie do weryfikacji…",
+    "submitOnboardingReview": "Prześlij profil do weryfikacji marketplace",
+    "onboardingSubmitted": "Twój profil dostawcy został przesłany do weryfikacji.",
+    "inviteInvalidTitle": "Link zaproszenia niedostępny",
+    "inviteInvalidSubtitle": "Ten link zaproszenia jest nieprawidłowy, wygasł lub został już użyty.",
+    "inviteAcceptedTitle": "Zaproszenie zaakceptowane!",
+    "inviteAcceptedDescription": "Twój dostęp do Portalu Dostawcy dla {seller} jest już aktywny.",
+    "openPortalDashboard": "Otwórz Portal Dostawcy",
+    "inviteHeading": "Dołącz do {seller} w HULUM",
+    "inviteExistingUserHint": "Wpisz hasło do istniejącego konta Spree ({email}), aby zaakceptować to zaproszenie.",
+    "inviteNewUserHint": "Utwórz hasło do Portalu Dostawcy dla {email}, aby aktywować dostęp.",
+    "inviteAccepting": "Aktywowanie dostępu…",
+    "inviteAcceptButton": "Zaakceptuj i wejdź do portalu"
   }
 }

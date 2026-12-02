@@ -73,9 +73,15 @@ export default function WholesaleApplyPage() {
         ...(firstName && { first_name: firstName }),
         ...(lastName && { last_name: lastName }),
         ...(phone && { phone }),
-        // Company has no first-class customer column; persist it as metadata so
-        // it reaches the applicant's admin record for the merchant's review.
-        ...(company.trim() && { metadata: { company: company.trim() } }),
+        ...(company.trim() && { company_name: company.trim() }),
+        // Persist company metadata on the customer record as well as creating
+        // a Spree::Company when server admin credentials are configured.
+        ...(company.trim() && {
+          metadata: {
+            company: company.trim(),
+            account_role: "wholesale_buyer",
+          },
+        }),
       });
       if (result.success) {
         setSubmitted(true);

@@ -1,7 +1,8 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { getClient, normalizeSpreeApiUrl } from "@/lib/spree";
+import { normalizeSpreeApiUrl } from "@/lib/spree";
+import { adminFetch, getAdminConfigStatus } from "@/lib/spree/admin";
 
 const SELLER_TOKEN_COOKIE = "hulum_seller_token";
 const SELLER_ID_COOKIE = "hulum_seller_id";
@@ -12,6 +13,23 @@ export interface SellerPortalOrg {
   id: string;
   name: string;
   slug?: string;
+  status?: string;
+}
+
+export interface SellerOnboardingRequirement {
+  id: string;
+  kind?: string;
+  title?: string;
+  name?: string;
+  required?: boolean;
+  status: string;
+  message?: string | null;
+}
+
+export interface SellerOnboardingStatus {
+  status: string;
+  progress: { done: number; total: number };
+  requirements: SellerOnboardingRequirement[];
 }
 
 export interface SellerPortalUser {
@@ -45,6 +63,19 @@ export interface SellerPortalProduct {
   } | null;
 }
 
+export interface SellerInvitationLookup {
+  id: string;
+  email: string;
+  status: string;
+  expires_at?: string | null;
+  inviter_email?: string;
+  invitee_exists?: boolean;
+  seller: {
+    id: string;
+    name: string;
+  };
+}
+
 export type SellerSessionResult =
   | {
       authenticated: false;
@@ -56,6 +87,7 @@ export type SellerSessionResult =
       activeSellerId: string;
       stockLocations: SellerStockLocation[];
       products: SellerPortalProduct[];
+      onboarding: SellerOnboardingStatus | null;
     };
 
 function apiBaseUrl(): string {
@@ -64,11 +96,45 @@ function apiBaseUrl(): string {
   );
 }
 
+async function persistSellerCookies(
+  token: string,
+  sellerId?: string,
+): Promise<void> {
+  const store = await cookies();
+  const isSecure = process.env.NODE_ENV === "production";
+  store.set(SELLER_TOKEN_COOKIE, token, {
+    httpOnly: true,
+    secure: isSecure,
+    sameSite: "lax",
+    path: "/",
+    maxAge: COOKIE_MAX_AGE,
+  });
+  if (sellerId) {
+    store.set(SELLER_ID_COOKIE, sellerId, {
+      httpOnly: true,
+      secure: isSecure,
+      sameSite: "lax",
+      path: "/",
+      maxAge: COOKIE_MAX_AGE,
+    });
+  }
+}
+
+function extractTokenFromAcceptanceUrl(acceptanceUrl?: string): string | null {
+  if (!acceptanceUrl) return null;
+  try {
+    const parsed = new URL(acceptanceUrl, "https://localhost");
+    return parsed.searchParams.get("token")?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 async function sellerFetch<T>(
   path: string,
   options: {
     method?: string;
-    token: string;
+    token?: string;
     sellerId?: string;
     body?: unknown;
   },
@@ -78,8 +144,10 @@ async function sellerFetch<T>(
   try {
     const headers: Record<string, string> = {
       Accept: "application/json",
-      Authorization: `Bearer ${options.token}`,
     };
+    if (options.token) {
+      headers.Authorization = `Bearer ${options.token}`;
+    }
     if (options.sellerId) {
       headers["x-spree-seller-id"] = options.sellerId;
     }
@@ -166,15 +234,20 @@ export async function getSellerSession(): Promise<SellerSessionResult> {
       activeSellerId: "",
       stockLocations: [],
       products: [],
+      onboarding: null,
     };
   }
 
-  const [productsRes, locationsRes] = await Promise.all([
+  const [productsRes, locationsRes, onboardingRes] = await Promise.all([
     sellerFetch<{ data?: SellerPortalProduct[] }>(
       "/products?expand=default_variant,variants&limit=50",
       { token, sellerId: activeSellerId },
     ),
     sellerFetch<{ data?: SellerStockLocation[] }>("/stock_locations?limit=20", {
+      token,
+      sellerId: activeSellerId,
+    }),
+    sellerFetch<SellerOnboardingStatus>("/onboarding", {
       token,
       sellerId: activeSellerId,
     }),
@@ -187,6 +260,7 @@ export async function getSellerSession(): Promise<SellerSessionResult> {
     activeSellerId,
     stockLocations: locationsRes.ok ? (locationsRes.data.data ?? []) : [],
     products: productsRes.ok ? (productsRes.data.data ?? []) : [],
+    onboarding: onboardingRes.ok ? onboardingRes.data : null,
   };
 }
 
@@ -219,34 +293,25 @@ export async function sellerLogin(
       return { success: false, error: message };
     }
 
-    const payload = (await res.json()) as { token?: string };
+    const payload = (await res.json()) as {
+      token?: string;
+      sellers?: SellerPortalOrg[];
+    };
     if (!payload.token) {
       return { success: false, error: "Seller authentication failed" };
     }
 
-    const store = await cookies();
-    const isSecure = process.env.NODE_ENV === "production";
-    store.set(SELLER_TOKEN_COOKIE, payload.token, {
-      httpOnly: true,
-      secure: isSecure,
-      sameSite: "lax",
-      path: "/",
-      maxAge: COOKIE_MAX_AGE,
-    });
-
-    const meRes = await sellerFetch<{ sellers?: SellerPortalOrg[] }>("/me", {
-      token: payload.token,
-    });
-    if (meRes.ok && meRes.data.sellers?.[0]?.id) {
-      store.set(SELLER_ID_COOKIE, meRes.data.sellers[0].id, {
-        httpOnly: true,
-        secure: isSecure,
-        sameSite: "lax",
-        path: "/",
-        maxAge: COOKIE_MAX_AGE,
+    let firstSellerId = payload.sellers?.[0]?.id;
+    if (!firstSellerId) {
+      const meRes = await sellerFetch<{ sellers?: SellerPortalOrg[] }>("/me", {
+        token: payload.token,
       });
+      if (meRes.ok) {
+        firstSellerId = meRes.data.sellers?.[0]?.id;
+      }
     }
 
+    await persistSellerCookies(payload.token, firstSellerId);
     return { success: true };
   } catch (error) {
     return {
@@ -261,6 +326,12 @@ export async function sellerLogin(
 
 export async function sellerLogout(): Promise<void> {
   const store = await cookies();
+  const token = store.get(SELLER_TOKEN_COOKIE)?.value;
+  if (token) {
+    await sellerFetch("/auth/logout", { method: "POST", token }).catch(
+      () => undefined,
+    );
+  }
   store.delete(SELLER_TOKEN_COOKIE);
   store.delete(SELLER_ID_COOKIE);
 }
@@ -274,6 +345,119 @@ export async function selectSellerOrg(sellerId: string): Promise<void> {
     path: "/",
     maxAge: COOKIE_MAX_AGE,
   });
+}
+
+export async function submitSellerOnboardingForReview(): Promise<
+  | { success: true; onboarding: SellerOnboardingStatus }
+  | { success: false; error: string }
+> {
+  const store = await cookies();
+  const token = store.get(SELLER_TOKEN_COOKIE)?.value;
+  const sellerId = store.get(SELLER_ID_COOKIE)?.value;
+
+  if (!token || !sellerId) {
+    return {
+      success: false,
+      error: "Please sign in to your supplier account first.",
+    };
+  }
+
+  const res = await sellerFetch<SellerOnboardingStatus>(
+    "/onboarding/submit_for_review",
+    {
+      method: "POST",
+      token,
+      sellerId,
+    },
+  );
+
+  if (!res.ok) {
+    return { success: false, error: res.error };
+  }
+  return { success: true, onboarding: res.data };
+}
+
+export async function lookupSellerInvitation(
+  invitationId: string,
+  token: string,
+): Promise<
+  | { success: true; invitation: SellerInvitationLookup }
+  | { success: false; error: string }
+> {
+  const id = invitationId.trim();
+  const inviteToken = token.trim();
+  if (!id || !inviteToken) {
+    return {
+      success: false,
+      error: "Missing invitation ID or token.",
+    };
+  }
+
+  const res = await sellerFetch<SellerInvitationLookup>(
+    `/auth/invitations/${encodeURIComponent(id)}/lookup?token=${encodeURIComponent(inviteToken)}`,
+    {},
+  );
+
+  if (!res.ok) {
+    return { success: false, error: res.error };
+  }
+
+  return { success: true, invitation: { ...res.data, id } };
+}
+
+export async function acceptSellerInvitation(input: {
+  invitationId: string;
+  token: string;
+  password: string;
+  passwordConfirmation?: string;
+  firstName?: string;
+  lastName?: string;
+}): Promise<
+  { success: true; sellerId?: string } | { success: false; error: string }
+> {
+  const id = input.invitationId.trim();
+  const inviteToken = input.token.trim();
+  if (!id || !inviteToken) {
+    return {
+      success: false,
+      error: "Missing invitation ID or token.",
+    };
+  }
+
+  const body: Record<string, string> = {
+    password: input.password,
+    ...(input.passwordConfirmation !== undefined && {
+      password_confirmation: input.passwordConfirmation,
+    }),
+    ...(input.firstName?.trim() && { first_name: input.firstName.trim() }),
+    ...(input.lastName?.trim() && { last_name: input.lastName.trim() }),
+  };
+
+  const res = await sellerFetch<{
+    token?: string;
+    sellers?: SellerPortalOrg[];
+  }>(
+    `/auth/invitations/${encodeURIComponent(id)}/accept?token=${encodeURIComponent(inviteToken)}`,
+    {
+      method: "POST",
+      body,
+    },
+  );
+
+  if (!res.ok) {
+    return { success: false, error: res.error };
+  }
+
+  if (!res.data.token) {
+    return {
+      success: false,
+      error: "Invitation accepted, but no seller access token was issued.",
+    };
+  }
+
+  const sellerId = res.data.sellers?.[0]?.id;
+  await persistSellerCookies(res.data.token, sellerId);
+  return { success: true, sellerId };
 }
 
 export interface CreateSellerProductInput {
@@ -412,93 +596,214 @@ export interface SupplierApplicationInput {
   passwordConfirmation: string;
 }
 
+export type SupplierOnboardingMode =
+  | "onboarded"
+  | "invited"
+  | "invited_existing_account"
+  | "pending_admin_invite";
+
 /**
- * Registers a supplier applicant's Spree user account and provisions/records
- * the supplier business onboarding request.
- * If `SPREE_ADMIN_TOKEN` is configured, automatically creates & invites the
- * Spree Seller record via `/api/v3/admin/sellers`.
+ * Registers a supplier business in Spree 6 WITHOUT creating a storefront
+ * Customer record (so existing buyers can also apply using the same email).
+ *
+ * Flow against Spree 6's invite-led Seller model:
+ * 1. Create `Spree::Seller` via `POST /api/v3/admin/sellers`.
+ * 2. When user-authenticated Admin credentials are available
+ *    (`SPREE_ADMIN_EMAIL`+`SPREE_ADMIN_PASSWORD` or Bearer OAuth/JWT token),
+ *    send a seller invitation via `POST /api/v3/admin/sellers/:id/invite`.
+ * 3. Resolve the pending invitation's acceptance link and auto-accept via
+ *    `POST /api/v3/seller/auth/invitations/:id/accept` using the applicant's
+ *    password so they get an immediate `/seller-portal` session (`onboarded`).
  */
 export async function registerSupplierCompany(
   input: SupplierApplicationInput,
 ): Promise<
-  | { success: true; mode: "provisioned" | "application_received" }
+  | {
+      success: true;
+      mode: SupplierOnboardingMode;
+      sellerId: string;
+      invitationId?: string;
+      invitationToken?: string;
+    }
   | { success: false; error: string }
 > {
-  try {
-    await getClient().customers.create({
-      email: input.email.trim(),
-      password: input.password,
-      password_confirmation: input.passwordConfirmation,
-      first_name: input.contactFirstName.trim(),
-      last_name: input.contactLastName.trim(),
-    });
-  } catch (error) {
+  if (input.password !== input.passwordConfirmation) {
+    return { success: false, error: "Passwords do not match." };
+  }
+  if (input.password.length < 6) {
     return {
       success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Unable to create supplier account. Please verify your details.",
+      error: "Password must be at least 6 characters.",
     };
   }
 
-  const adminToken = process.env.SPREE_ADMIN_TOKEN?.trim();
-  if (adminToken) {
-    try {
-      const res = await fetch(`${apiBaseUrl()}/api/v3/admin/sellers`, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify({
-          name: input.companyName.trim(),
-          email: input.email.trim(),
-          phone: input.phone.trim(),
-          about: [
-            input.businessCategory && `Category: ${input.businessCategory}`,
-            input.tinNumber && `TIN: ${input.tinNumber}`,
-            input.typicalBatchSize && `Typical MOQ: ${input.typicalBatchSize}`,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        }),
-        cache: "no-store",
-      });
-
-      if (res.ok) {
-        const seller = (await res.json()) as { id?: string };
-        if (seller.id) {
-          await fetch(
-            `${apiBaseUrl()}/api/v3/admin/sellers/${seller.id}/invite`,
-            {
-              method: "POST",
-              headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${adminToken}`,
-              },
-              body: JSON.stringify({ email: input.email.trim() }),
-              cache: "no-store",
-            },
-          );
-          return { success: true, mode: "provisioned" };
-        }
-      }
-    } catch {
-      // Fall back cleanly to application intake log below
-    }
+  const adminConfig = getAdminConfigStatus();
+  if (!adminConfig.adminProvisioningConfigured) {
+    return {
+      success: false,
+      error:
+        "Seller provisioning is not configured on this server (missing SPREE_ADMIN_TOKEN or SPREE_ADMIN_EMAIL). Ask a marketplace administrator to configure server admin credentials or invite your email in Spree Admin → Sellers.",
+    };
   }
 
-  console.info("[HULUM supplier-application]", {
-    companyName: input.companyName,
-    email: input.email,
-    phone: input.phone,
-    tinNumber: input.tinNumber,
-    businessCategory: input.businessCategory,
-    typicalBatchSize: input.typicalBatchSize,
+  const email = input.email.trim();
+  const companyName = input.companyName.trim();
+  const phone = input.phone.trim();
+  const tinNumber = input.tinNumber?.trim() || "";
+  const category = input.businessCategory.trim();
+  const typicalBatch = input.typicalBatchSize?.trim() || "";
+  const firstName = input.contactFirstName.trim();
+  const lastName = input.contactLastName.trim();
+
+  const aboutParts = [
+    category && `Category: ${category}`,
+    tinNumber && `TIN: ${tinNumber}`,
+    typicalBatch && `Typical MOQ: ${typicalBatch}`,
+    phone && `Phone: ${phone}`,
+  ].filter(Boolean);
+
+  const createRes = await adminFetch<{ id?: string; status?: string }>(
+    "/sellers",
+    {
+      method: "POST",
+      authMode: "any",
+      body: {
+        name: companyName,
+        contact_email: email,
+        billing_email: email,
+        ...(tinNumber ? { registration_number: tinNumber } : {}),
+        ...(aboutParts.length > 0 ? { about: aboutParts.join(" · ") } : {}),
+        metadata: {
+          source: "storefront_supplier_onboarding",
+          business_category: category,
+          ...(tinNumber ? { tin_number: tinNumber } : {}),
+          ...(typicalBatch ? { typical_batch_size: typicalBatch } : {}),
+          contact_first_name: firstName,
+          contact_last_name: lastName,
+          contact_phone: phone,
+        },
+      },
+    },
+  );
+
+  if (!createRes.ok || !createRes.data.id) {
+    return {
+      success: false,
+      error: createRes.ok
+        ? "Spree did not return a seller ID."
+        : createRes.error,
+    };
+  }
+
+  const sellerId = createRes.data.id;
+
+  if (!adminConfig.adminInviteConfigured) {
+    return {
+      success: true,
+      mode: "pending_admin_invite",
+      sellerId,
+    };
+  }
+
+  const inviteRes = await adminFetch(`/sellers/${sellerId}/invite`, {
+    method: "POST",
+    authMode: "user",
+    body: { email },
   });
 
-  return { success: true, mode: "application_received" };
+  if (!inviteRes.ok) {
+    console.warn("[HULUM supplier-onboarding] Seller created, invite failed:", {
+      sellerId,
+      status: inviteRes.status,
+      error: inviteRes.error,
+    });
+    return {
+      success: true,
+      mode: "pending_admin_invite",
+      sellerId,
+    };
+  }
+
+  const invitationsRes = await adminFetch<{
+    data?: Array<{ id: string; email?: string; status?: string }>;
+  }>(`/sellers/${sellerId}/invitations`, {
+    method: "GET",
+    authMode: "user",
+  });
+
+  const matchingInvitation = invitationsRes.ok
+    ? (invitationsRes.data.data?.find(
+        (inv) => inv.email?.toLowerCase() === email.toLowerCase(),
+      ) ?? invitationsRes.data.data?.[0])
+    : undefined;
+
+  if (!matchingInvitation?.id) {
+    return { success: true, mode: "invited", sellerId };
+  }
+
+  const linkRes = await adminFetch<{ acceptance_url?: string }>(
+    `/sellers/${sellerId}/invitations/${matchingInvitation.id}/acceptance_link`,
+    {
+      method: "GET",
+      authMode: "user",
+    },
+  );
+
+  const inviteToken = linkRes.ok
+    ? extractTokenFromAcceptanceUrl(linkRes.data.acceptance_url)
+    : null;
+
+  if (!inviteToken) {
+    return {
+      success: true,
+      mode: "invited",
+      sellerId,
+      invitationId: matchingInvitation.id,
+    };
+  }
+
+  const acceptRes = await sellerFetch<{
+    token?: string;
+    sellers?: SellerPortalOrg[];
+  }>(
+    `/auth/invitations/${encodeURIComponent(matchingInvitation.id)}/accept?token=${encodeURIComponent(inviteToken)}`,
+    {
+      method: "POST",
+      body: {
+        first_name: firstName,
+        last_name: lastName,
+        password: input.password,
+        password_confirmation: input.passwordConfirmation,
+      },
+    },
+  );
+
+  if (acceptRes.ok && acceptRes.data.token) {
+    await persistSellerCookies(acceptRes.data.token, sellerId);
+    return {
+      success: true,
+      mode: "onboarded",
+      sellerId,
+      invitationId: matchingInvitation.id,
+    };
+  }
+
+  if (!acceptRes.ok && acceptRes.status === 401) {
+    // Email already holds a Spree Admin/Seller account with another password.
+    return {
+      success: true,
+      mode: "invited_existing_account",
+      sellerId,
+      invitationId: matchingInvitation.id,
+      invitationToken: inviteToken,
+    };
+  }
+
+  return {
+    success: true,
+    mode: "invited",
+    sellerId,
+    invitationId: matchingInvitation.id,
+    invitationToken: inviteToken,
+  };
 }

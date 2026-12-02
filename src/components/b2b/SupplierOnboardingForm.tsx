@@ -16,10 +16,20 @@ import {
 } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { registerSupplierCompany } from "@/lib/data/seller-portal";
+import {
+  registerSupplierCompany,
+  type SupplierOnboardingMode,
+} from "@/lib/data/seller-portal";
 
 interface SupplierOnboardingFormProps {
   basePath: string;
+}
+
+interface SubmittedResult {
+  mode: SupplierOnboardingMode;
+  sellerId: string;
+  invitationId?: string;
+  invitationToken?: string;
 }
 
 export function SupplierOnboardingForm({
@@ -46,9 +56,7 @@ export function SupplierOnboardingForm({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [submittedMode, setSubmittedMode] = useState<
-    "provisioned" | "application_received" | null
-  >(null);
+  const [submitted, setSubmitted] = useState<SubmittedResult | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,7 +94,12 @@ export function SupplierOnboardingForm({
       });
 
       if (result.success) {
-        setSubmittedMode(result.mode);
+        setSubmitted({
+          mode: result.mode,
+          sellerId: result.sellerId,
+          invitationId: result.invitationId,
+          invitationToken: result.invitationToken,
+        });
       } else {
         setError(result.error);
       }
@@ -97,7 +110,30 @@ export function SupplierOnboardingForm({
     }
   };
 
-  if (submittedMode) {
+  if (submitted) {
+    const acceptInviteHref =
+      submitted.invitationId && submitted.invitationToken
+        ? `${basePath}/seller-portal/accept-invitation?invitation_id=${encodeURIComponent(submitted.invitationId)}&token=${encodeURIComponent(submitted.invitationToken)}`
+        : null;
+
+    const titleKey =
+      submitted.mode === "onboarded"
+        ? "provisionedTitle"
+        : submitted.mode === "invited_existing_account"
+          ? "existingAccountTitle"
+          : submitted.mode === "invited"
+            ? "invitedTitle"
+            : "pendingInviteTitle";
+
+    const descriptionKey =
+      submitted.mode === "onboarded"
+        ? "provisionedDescription"
+        : submitted.mode === "invited_existing_account"
+          ? "existingAccountDescription"
+          : submitted.mode === "invited"
+            ? "invitedDescription"
+            : "pendingInviteDescription";
+
     return (
       <Card className="border-[#E5E7EB]">
         <CardContent className="p-8 text-center">
@@ -105,16 +141,24 @@ export function SupplierOnboardingForm({
             <CheckCircle2 className="h-8 w-8" />
           </div>
           <h2 className="mt-4 text-2xl font-bold text-[#0B2D6B]">
-            {submittedMode === "provisioned"
-              ? t("provisionedTitle")
-              : t("receivedTitle")}
+            {t(titleKey)}
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-gray-600">
-            {submittedMode === "provisioned"
-              ? t("provisionedDescription", { company: companyName })
-              : t("receivedDescription", { company: companyName })}
+            {t(descriptionKey, { company: companyName, email })}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
+            {acceptInviteHref &&
+              (submitted.mode === "invited" ||
+                submitted.mode === "invited_existing_account") && (
+                <Button
+                  asChild
+                  className="bg-[#FF8C00] text-white hover:bg-[#E07B00]"
+                >
+                  <Link href={acceptInviteHref}>
+                    {t("acceptInvitationCta")}
+                  </Link>
+                </Button>
+              )}
             <Button
               asChild
               className="bg-[#0B2D6B] text-white hover:bg-[#092457]"
@@ -244,6 +288,9 @@ export function SupplierOnboardingForm({
                 required
                 placeholder="supply@company.et"
               />
+              <p className="mt-1 text-xs text-gray-500">
+                {t("sameEmailAllowedNote")}
+              </p>
             </Field>
 
             <Field>

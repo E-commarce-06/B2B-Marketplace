@@ -21,6 +21,7 @@ import {
   setRefreshToken,
   withAuthRefresh,
 } from "@/lib/spree";
+import { adminFetch, getAdminConfigStatus } from "@/lib/spree/admin";
 import { actionResult } from "./utils";
 
 /**
@@ -144,9 +145,74 @@ export async function login(
   }
 }
 
+async function provisionBuyerCompany(input: {
+  companyName: string;
+  customerId: string;
+  customerEmail: string;
+  phone?: string;
+}): Promise<boolean> {
+  if (!getAdminConfigStatus().adminProvisioningConfigured) {
+    console.warn(
+      "[HULUM buyer-company] Skipping Spree::Company creation — SPREE_ADMIN_TOKEN or SPREE_ADMIN_EMAIL is not configured.",
+    );
+    return false;
+  }
+
+  const companyRes = await adminFetch<{ id?: string }>("/companies", {
+    method: "POST",
+    body: {
+      name: input.companyName,
+      kind: "company",
+      metadata: {
+        source: "storefront_registration",
+        ...(input.phone?.trim() ? { contact_phone: input.phone.trim() } : {}),
+      },
+    },
+  });
+
+  if (!companyRes.ok || !companyRes.data.id) {
+    console.warn("[HULUM buyer-company] Failed to create company:", {
+      status: companyRes.ok ? 200 : companyRes.status,
+      error: companyRes.ok ? "Missing company id" : companyRes.error,
+    });
+    return false;
+  }
+
+  let membershipRes = await adminFetch(
+    `/companies/${companyRes.data.id}/memberships`,
+    {
+      method: "POST",
+      body: { customer_id: input.customerId },
+    },
+  );
+
+  if (!membershipRes.ok) {
+    membershipRes = await adminFetch(
+      `/companies/${companyRes.data.id}/memberships`,
+      {
+        method: "POST",
+        body: { customer_email: input.customerEmail },
+      },
+    );
+  }
+
+  if (!membershipRes.ok) {
+    console.warn("[HULUM buyer-company] Failed to link buyer membership:", {
+      companyId: companyRes.data.id,
+      status: membershipRes.status,
+      error: membershipRes.error,
+    });
+    return false;
+  }
+
+  return true;
+}
+
 /**
  * Register a new customer account.
- * Automatically associates any guest cart with the new account.
+ * Automatically associates any guest cart with the new account and, when
+ * admin credentials are configured, provisions a real Spree::Company record
+ * and links the new buyer membership.
  */
 export async function register(params: {
   email: string;
@@ -155,6 +221,8 @@ export async function register(params: {
   first_name?: string;
   last_name?: string;
   phone?: string;
+  company_name?: string;
+  terms_of_service?: boolean;
   /** Arbitrary key-value data stored on the customer (e.g. wholesale company). */
   metadata?: Record<string, unknown>;
 }): Promise<{
@@ -165,12 +233,39 @@ export async function register(params: {
     first_name?: string | null;
     last_name?: string | null;
   };
+  companyProvisioned?: boolean;
   error?: string;
 }> {
+  const { company_name, ...customerParams } = params;
+
   try {
-    const result = await getClient().customers.create(params);
+    const result = await getClient().customers.create(customerParams);
     await finalizeAuth(result.token, result.refresh_token);
-    return { success: true, user: result.user };
+
+    const resolvedCompanyName =
+      company_name?.trim() ||
+      (typeof params.metadata?.company_name === "string"
+        ? params.metadata.company_name.trim()
+        : "") ||
+      (typeof params.metadata?.company === "string"
+        ? params.metadata.company.trim()
+        : "");
+
+    let companyProvisioned = false;
+    if (resolvedCompanyName) {
+      companyProvisioned = await provisionBuyerCompany({
+        companyName: resolvedCompanyName,
+        customerId: result.user.id,
+        customerEmail: result.user.email,
+        phone: params.phone,
+      });
+    }
+
+    return {
+      success: true,
+      user: result.user,
+      ...(resolvedCompanyName ? { companyProvisioned } : {}),
+    };
   } catch (error) {
     return {
       success: false,

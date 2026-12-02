@@ -47,6 +47,7 @@ async function SellerPortalLoader({
       activeSellerId={session.activeSellerId}
       stockLocations={session.stockLocations}
       products={session.products}
+      onboarding={session.onboarding}
     />
   );
 }
