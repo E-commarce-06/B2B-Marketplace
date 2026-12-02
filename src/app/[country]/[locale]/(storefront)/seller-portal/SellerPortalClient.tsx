@@ -4,6 +4,7 @@ import {
   Boxes,
   CheckCircle2,
   CircleAlert,
+  ClipboardCheck,
   Factory,
   LogOut,
   Plus,
@@ -27,6 +28,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   createSellerProduct,
+  type SellerOnboardingStatus,
   type SellerPortalOrg,
   type SellerPortalProduct,
   type SellerPortalUser,
@@ -34,6 +36,7 @@ import {
   selectSellerOrg,
   sellerLogin,
   sellerLogout,
+  submitSellerOnboardingForReview,
   submitSellerProduct,
 } from "@/lib/data/seller-portal";
 import {
@@ -50,6 +53,7 @@ interface SellerPortalClientProps {
   activeSellerId?: string;
   stockLocations?: SellerStockLocation[];
   products?: SellerPortalProduct[];
+  onboarding?: SellerOnboardingStatus | null;
 }
 
 export function SellerPortalClient({
@@ -61,6 +65,7 @@ export function SellerPortalClient({
   activeSellerId = "",
   stockLocations = [],
   products = [],
+  onboarding = null,
 }: SellerPortalClientProps) {
   const t = useTranslations("sellerPortal");
   const router = useRouter();
@@ -89,6 +94,9 @@ export function SellerPortalClient({
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [createSuccess, setCreateSuccess] = useState<string | null>(null);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewMessage, setReviewMessage] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,6 +167,20 @@ export function SellerPortalClient({
     router.refresh();
   };
 
+  const handleSubmitOnboarding = async () => {
+    setReviewError(null);
+    setReviewMessage(null);
+    setReviewSubmitting(true);
+    const res = await submitSellerOnboardingForReview();
+    setReviewSubmitting(false);
+    if (res.success) {
+      setReviewMessage(t("onboardingSubmitted"));
+      router.refresh();
+    } else {
+      setReviewError(res.error);
+    }
+  };
+
   if (!authenticated) {
     return (
       <div className="container mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:px-8">
@@ -174,13 +196,14 @@ export function SellerPortalClient({
             <p className="mt-3 text-sm leading-relaxed text-gray-600">
               {t("signInDescription")}
             </p>
-            <div className="mt-6 rounded-xl border border-[#E5E7EB] bg-slate-50 p-4 text-xs text-gray-600">
+            <div className="mt-6 rounded-xl border border-[#E5E7EB] bg-slate-50 p-4 text-xs text-gray-600 space-y-2">
               <p className="font-semibold text-[#0B2D6B]">
                 {t("newSupplierPrompt")}
               </p>
+              <p>{t("separateAccountNotice")}</p>
               <Link
                 href={`${basePath}/for-sellers`}
-                className="mt-1 inline-block font-bold text-[#FF8C00] hover:underline"
+                className="inline-block font-bold text-[#FF8C00] hover:underline"
               >
                 {t("applyAsSupplier")} &rarr;
               </Link>
@@ -276,6 +299,75 @@ export function SellerPortalClient({
           </Button>
         </div>
       </div>
+
+      {onboarding && onboarding.status !== "approved" && (
+        <Card className="mb-8 border-[#E5E7EB] bg-slate-50/70">
+          <CardHeader className="pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-base text-[#0B2D6B]">
+                  <ClipboardCheck className="h-5 w-5 text-[#FF8C00]" />
+                  {t("onboardingTitle")}
+                </CardTitle>
+                <CardDescription>
+                  {t("onboardingProgress", {
+                    done: onboarding.progress.done,
+                    total: onboarding.progress.total,
+                  })}
+                </CardDescription>
+              </div>
+              <Badge variant="outline" className="capitalize bg-white">
+                {onboarding.status.replaceAll("_", " ")}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {reviewError && (
+              <Alert variant="destructive">
+                <CircleAlert />
+                <AlertDescription>{reviewError}</AlertDescription>
+              </Alert>
+            )}
+            {reviewMessage && (
+              <Alert>
+                <CheckCircle2 className="text-green-600" />
+                <AlertDescription>{reviewMessage}</AlertDescription>
+              </Alert>
+            )}
+            {onboarding.requirements.length > 0 && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {onboarding.requirements.map((req) => (
+                  <div
+                    key={req.id}
+                    className="flex items-center justify-between rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs"
+                  >
+                    <span className="font-medium text-gray-800">
+                      {req.title || req.name || req.kind || req.id}
+                    </span>
+                    <Badge variant="outline" className="capitalize">
+                      {req.status.replaceAll("_", " ")}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+            {onboarding.status !== "ready_for_review" &&
+              onboarding.status !== "in_review" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={reviewSubmitting}
+                  onClick={handleSubmitOnboarding}
+                  className="bg-[#0B2D6B] text-white hover:bg-[#092457]"
+                >
+                  {reviewSubmitting
+                    ? t("submittingOnboarding")
+                    : t("submitOnboardingReview")}
+                </Button>
+              )}
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-8 lg:grid-cols-12">
         {/* Create B2B Product with custom MOQ & Batch Units */}

@@ -39,8 +39,14 @@ interface AuthContextType {
     first_name?: string;
     last_name?: string;
     phone?: string;
+    company_name?: string;
+    terms_of_service?: boolean;
     metadata?: Record<string, unknown>;
-  }) => Promise<{ success: boolean; error?: string }>;
+  }) => Promise<{
+    success: boolean;
+    companyProvisioned?: boolean;
+    error?: string;
+  }>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   isAuthenticated: boolean;
@@ -140,6 +146,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       first_name?: string;
       last_name?: string;
       phone?: string;
+      company_name?: string;
+      terms_of_service?: boolean;
       metadata?: Record<string, unknown>;
     }) => {
       const result = await registerAction(params);

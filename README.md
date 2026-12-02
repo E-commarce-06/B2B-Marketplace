@@ -19,11 +19,14 @@ Headless B2B multi-vendor marketplace built on **Spree Commerce 6** (`spree/stor
    # SPREE_WHOLESALE_CHANNEL=wholesale
    # SPREE_WHOLESALE_PUBLISHABLE_KEY=
 
-   # Optional: admin token for automatic Seller record provisioning during supplier onboarding
-   # SPREE_ADMIN_TOKEN=
+   # Server-side Admin API credentials for automatic Seller & Company provisioning
+   # SPREE_ADMIN_SECRET_KEY=sk_...
+   # SPREE_ADMIN_EMAIL=admin@example.com
+   # SPREE_ADMIN_PASSWORD=
    ```
-   - If your local Spree 6 server uses a self-signed HTTPS certificate on `https://localhost`, trust its local CA in Node via `NODE_EXTRA_CA_CERTS=/path/to/rootCA.pem` (for example with `mkcert`), or run Spree on `http://localhost:3000`.
-   - Ensure your Spree 6 store/channel visibility (`login_required` / `prices_hidden`) and seller marketplace settings match your B2B configuration.
+   - **Spree 6 Two-Table Auth Model**: Storefront buyer registrations create `Spree::Customer` records (`spree_customers`), whereas Seller Portal access authenticates `Spree::AdminUser` records (`spree_admin_users`) attached to a `Spree::Seller`. Because they live in separate tables, the same email can hold both a buyer account and a supplier account.
+   - **Supplier Onboarding & Invitations**: Configuring `SPREE_ADMIN_EMAIL` + `SPREE_ADMIN_PASSWORD` (optionally alongside `SPREE_ADMIN_SECRET_KEY=sk_...`) lets the storefront create `Spree::Seller` records, send the Spree invitation (`POST /api/v3/admin/sellers/:id/invite`, which requires a logged-in `AdminUser` as `inviter`), and immediately accept the invitation so suppliers land directly in `/seller-portal`. With only `sk_...` set, `Spree::Seller` records are created in Spree Admin (`Sellers`) ready for an admin to click **Invite**.
+   - **Local Self-Hosted Spree 6**: If your local Spree 6 server uses a self-signed HTTPS certificate on `https://localhost`, trust its local CA in Node via `NODE_EXTRA_CA_CERTS=/path/to/rootCA.pem` (for example with `mkcert`), or run Spree on `http://localhost:3000`. Note that a cloud deployment (such as Vercel) cannot reach a `localhost` backend without an HTTPS tunnel (Cloudflare Tunnel, ngrok, Tailscale Funnel) or deploying Spree to a public host.
 
 3. Run the storefront locally:
    ```bash
@@ -41,7 +44,8 @@ Headless B2B multi-vendor marketplace built on **Spree Commerce 6** (`spree/stor
   - `/[country]/[locale]/for-sellers` — Supplier value proposition and onboarding application
   - `/[country]/[locale]/about` — About HULUM B2B Marketplace
   - `/[country]/[locale]/account/register` — Dual Buyer / Supplier registration
-  - `/[country]/[locale]/seller-portal` — Seller Portal for authenticated suppliers (inventory locations, batch MOQ/carton product creation, and submission for review)
+  - `/[country]/[locale]/seller-portal` — Seller Portal for authenticated suppliers (onboarding checklist, inventory locations, batch MOQ/carton product creation, and submission for review)
+  - `/[country]/[locale]/seller-portal/accept-invitation` — Seller invitation acceptance landing page
   - `/[country]/[locale]/wholesale` & `/[country]/[locale]/wholesale/quick-order` — Gated wholesale portal & Quick Order SKU workbench (when `SPREE_WHOLESALE_CHANNEL` is set)
 
 ## Quality Checks

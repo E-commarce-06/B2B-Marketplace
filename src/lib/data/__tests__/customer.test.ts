@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetAdminAuthCache } from "@/lib/spree/admin";
 
 const mockClient = {
   auth: {
@@ -85,6 +86,12 @@ const mockUser = {
 describe("customer server actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetAdminAuthCache();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   describe("getCustomer", () => {
@@ -298,6 +305,70 @@ describe("customer server actions", () => {
         last_name: "User",
       });
       expect(result).toEqual({ success: true, user: mockUser });
+    });
+
+    it("strips company_name before customers.create and provisions Spree::Company + membership when admin token is configured", async () => {
+      vi.stubEnv("SPREE_API_URL", "https://spree.example.test");
+      vi.stubEnv("SPREE_ADMIN_TOKEN", "sk_test_company");
+
+      mockClient.customers.create.mockResolvedValue({
+        token: "jwt",
+        refresh_token: "rt",
+        user: mockUser,
+      });
+
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ id: "comp_1" }), {
+            status: 201,
+            headers: { "Content-Type": "application/json" },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ id: "mem_1" }), {
+            status: 201,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const result = await register({
+        email: "buyer@selam.et",
+        password: "pass",
+        password_confirmation: "pass",
+        first_name: "Test",
+        last_name: "User",
+        phone: "+251911223344",
+        company_name: "Selam Trading PLC",
+        terms_of_service: true,
+        metadata: { company_name: "Selam Trading PLC", account_role: "buyer" },
+      });
+
+      expect(mockClient.customers.create).toHaveBeenCalledWith({
+        email: "buyer@selam.et",
+        password: "pass",
+        password_confirmation: "pass",
+        first_name: "Test",
+        last_name: "User",
+        phone: "+251911223344",
+        terms_of_service: true,
+        metadata: { company_name: "Selam Trading PLC", account_role: "buyer" },
+      });
+
+      expect(result).toEqual({
+        success: true,
+        user: mockUser,
+        companyProvisioned: true,
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[0]?.[0]).toBe(
+        "https://spree.example.test/api/v3/admin/companies",
+      );
+      expect(fetchMock.mock.calls[1]?.[0]).toBe(
+        "https://spree.example.test/api/v3/admin/companies/comp_1/memberships",
+      );
     });
   });
 

@@ -882,12 +882,20 @@
     "phoneLabel": "Business Phone",
     "submitting": "Submitting application…",
     "submit": "Register Supplier Company",
-    "provisionedTitle": "Supplier Account Provisioned!",
-    "provisionedDescription": "Your supplier profile for {company} has been created and an invitation has been sent. You can sign in to the Supplier Portal now.",
+    "provisionedTitle": "Portail Fournisseur Prêt !",
+    "provisionedDescription": "Votre entreprise {company} est enregistrée dans Spree et votre session Portail Fournisseur est active. Vous pouvez publier vos produits B2B dès maintenant.",
     "receivedTitle": "Supplier Application Received",
-    "receivedDescription": "Thank you for registering {company}. Your user account is active and our team will link your supplier storefront for catalog publishing.",
+    "receivedDescription": "Merci d’avoir inscrit {company}. Un administrateur peut finaliser votre invitation dans Spree Admin → Sellers.",
     "openSellerPortal": "Go to Supplier Portal",
-    "browseCatalog": "Browse Marketplace"
+    "browseCatalog": "Browse Marketplace",
+    "sameEmailAllowedNote": "Vous pouvez utiliser le même e-mail qu’un compte acheteur HULUM existant — les comptes fournisseurs sont gérés séparément.",
+    "invitedTitle": "Invitation Fournisseur Créée !",
+    "invitedDescription": "Votre profil fournisseur pour {company} a été créé et une invitation a été émise pour {email}. Acceptez l’invitation pour activer l’accès.",
+    "existingAccountTitle": "Compte Vendeur Existant Invité",
+    "existingAccountDescription": "{company} a été créé et {email} a été invité. Cet e-mail possède déjà un compte vendeur/admin Spree : acceptez l’invitation avec votre mot de passe actuel.",
+    "pendingInviteTitle": "Profil Créé — En Attente d’Invitation Admin",
+    "pendingInviteDescription": "{company} a été créé dans Spree Admin → Sellers. Demandez à un administrateur d’envoyer l’invitation (ou configurez SPREE_ADMIN_EMAIL / SPREE_ADMIN_PASSWORD pour l’envoi automatique).",
+    "acceptInvitationCta": "Accepter l’invitation fournisseur"
   },
   "sellerPortal": {
     "badge": "HULUM Supplier Portal",
@@ -926,6 +934,22 @@
     "catalogTitle": "Your Listed Products ({count})",
     "catalogSubtitle": "Drafts, pending submissions, and active wholesale listings for this supplier.",
     "emptyCatalog": "No products listed yet. Create your first B2B product on the left.",
-    "submitReview": "Submit for Review"
+    "submitReview": "Submit for Review",
+    "separateAccountNotice": "Remarque : les comptes acheteurs ne peuvent pas se connecter ici. Une invitation vendeur acceptée est requise.",
+    "onboardingTitle": "Vérification et Intégration Fournisseur",
+    "onboardingProgress": "{done} sur {total} exigences complétées",
+    "submittingOnboarding": "Envoi pour examen…",
+    "submitOnboardingReview": "Soumettre le profil pour examen",
+    "onboardingSubmitted": "Votre profil fournisseur a été soumis pour examen.",
+    "inviteInvalidTitle": "Lien d’invitation indisponible",
+    "inviteInvalidSubtitle": "Ce lien d’invitation est manquant, expiré ou déjà accepté.",
+    "inviteAcceptedTitle": "Invitation acceptée !",
+    "inviteAcceptedDescription": "Votre accès au Portail Fournisseur pour {seller} est désormais actif.",
+    "openPortalDashboard": "Ouvrir le Portail Fournisseur",
+    "inviteHeading": "Rejoindre {seller} sur HULUM",
+    "inviteExistingUserHint": "Entrez le mot de passe de votre utilisateur Spree existant ({email}) pour accepter cette invitation.",
+    "inviteNewUserHint": "Créez votre mot de passe Portail Fournisseur pour {email} afin d’activer votre accès.",
+    "inviteAccepting": "Activation de l’accès…",
+    "inviteAcceptButton": "Accepter et accéder au portail"
   }
 }
