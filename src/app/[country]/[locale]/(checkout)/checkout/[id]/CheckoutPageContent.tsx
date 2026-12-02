@@ -684,6 +684,23 @@ function CheckoutPageContentInner({
       return;
     }
 
+    // Ensure at least one payment method is available before locking the UI
+    // into processing when the order still has an amount due.
+    const rawAmountDue = freshOrder.amount_due ?? freshOrder.total;
+    const parsedAmountDue =
+      rawAmountDue == null ? Number.NaN : parseFloat(rawAmountDue);
+    const isZeroAmountOrder =
+      Number.isFinite(parsedAmountDue) && parsedAmountDue === 0;
+    if (!isZeroAmountOrder && (freshOrder.payment_methods ?? []).length === 0) {
+      const noMethodsMsg = t("noPaymentMethods");
+      setSectionErrors({ payment: [noMethodsMsg] });
+      setError(noMethodsMsg);
+      document
+        .getElementById("checkout-section-payment")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+
     // All requirements met — submit payment
     if (!paymentRef.current) {
       setError(t("failedToInitPayment"));
@@ -691,8 +708,16 @@ function CheckoutPageContentInner({
     }
 
     setProcessing(true);
-    await paymentRef.current.submit();
-    // PaymentSection handles setProcessing(false) on error internally
+    try {
+      const submitResult = await paymentRef.current.submit();
+      if (submitResult?.error) {
+        setError(submitResult.error);
+        setProcessing(false);
+      }
+    } catch {
+      setError(t("generalError"));
+      setProcessing(false);
+    }
   };
 
   // Loading state — only shown when no initial data (client-side navigation).

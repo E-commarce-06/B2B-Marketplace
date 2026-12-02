@@ -809,7 +809,12 @@ export function PaymentSection({
           }
 
           if (!selectedMethod) {
-            return { error: t("selectPaymentMethod") };
+            const msg =
+              paymentMethods.length === 0
+                ? t("noPaymentMethods")
+                : t("selectPaymentMethod");
+            setProcessing(false);
+            return { error: msg };
           }
 
           setProcessing(true);
@@ -958,6 +963,7 @@ export function PaymentSection({
       isZeroAmount,
       rawAmountDue,
       selectedMethod,
+      paymentMethods.length,
       paymentSessionId,
       sessionExternalData,
       selectedCardId,
@@ -1033,6 +1039,15 @@ export function PaymentSection({
         <h2 className="text-lg font-bold text-gray-900">
           {t("paymentMethod")}
         </h2>
+        {errors && errors.length > 0 && (
+          <div className="rounded-sm border border-red-300 bg-red-50 px-4 py-3 mt-2">
+            {errors.map((err, i) => (
+              <p key={i} className="text-sm text-red-700">
+                {err}
+              </p>
+            ))}
+          </div>
+        )}
         <div className="mt-2 rounded-sm border bg-gray-50 px-4 py-8 text-center">
           <CreditCard
             className="w-10 h-10 text-gray-300 mx-auto mb-3"
