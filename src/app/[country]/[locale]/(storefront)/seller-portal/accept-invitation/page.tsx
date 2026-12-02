@@ -6,7 +6,7 @@ import { AcceptInvitationClient } from "./AcceptInvitationClient";
 export const metadata: Metadata = {
   title: "Accept Supplier Invitation",
   description:
-    "Activate your HULUM B2B Supplier Portal access from a Spree seller invitation link.",
+    "Activate your HULUM B2B Supplier Portal access using your supplier invitation link.",
 };
 
 interface AcceptInvitationPageProps {
@@ -43,7 +43,7 @@ async function AcceptInvitationLoader({
         basePath={basePath}
         invitationId={invitationId}
         token={token}
-        lookupError="This invitation link is missing an invitation ID or token."
+        lookupError="This invitation link is incomplete or invalid. Please check your invitation email or request a new link."
       />
     );
   }

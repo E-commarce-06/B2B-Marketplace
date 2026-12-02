@@ -130,6 +130,25 @@ function extractTokenFromAcceptanceUrl(acceptanceUrl?: string): string | null {
   }
 }
 
+const GENERIC_SUPPLIER_SERVICE_ERROR =
+  "Unable to reach the supplier service right now. Please try again in a moment.";
+
+const GENERIC_REGISTRATION_ERROR =
+  "We could not complete your supplier registration right now. Please try again later or contact our support team.";
+
+const INTERNAL_ERROR_PATTERN =
+  /spree|SPREE_|api\/v3|x-spree|econnrefused|enotfound|fetch failed|127\.0\.0\.1|localhost|not configured|access token was not|you do not have access to this store/i;
+
+function sanitizeStorefrontError(
+  raw: string | undefined,
+  fallback: string,
+): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) return fallback;
+  if (INTERNAL_ERROR_PATTERN.test(trimmed)) return fallback;
+  return trimmed;
+}
+
 async function sellerFetch<T>(
   path: string,
   options: {
@@ -164,17 +183,36 @@ async function sellerFetch<T>(
     });
 
     if (!res.ok) {
-      let message = `Request failed (${res.status})`;
+      let rawMessage: string | undefined;
       try {
         const payload = (await res.json()) as {
           error?: { message?: string };
           message?: string;
         };
-        message = payload.error?.message || payload.message || message;
+        rawMessage = payload.error?.message || payload.message;
       } catch {
-        // Keep status message
+        // Keep fallback
       }
-      return { ok: false, status: res.status, error: message };
+      if (res.status >= 500) {
+        console.error("[HULUM seller-portal] Upstream supplier error:", {
+          path,
+          status: res.status,
+          error: rawMessage,
+        });
+        return {
+          ok: false,
+          status: res.status,
+          error: GENERIC_SUPPLIER_SERVICE_ERROR,
+        };
+      }
+      return {
+        ok: false,
+        status: res.status,
+        error: sanitizeStorefrontError(
+          rawMessage,
+          "We could not complete your request right now. Please try again.",
+        ),
+      };
     }
 
     if (res.status === 204) {
@@ -183,13 +221,11 @@ async function sellerFetch<T>(
     const data = (await res.json()) as T;
     return { ok: true, data };
   } catch (error) {
+    console.error("[HULUM seller-portal] Supplier request failed:", error);
     return {
       ok: false,
       status: 503,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Unable to connect to Spree Seller API",
+      error: GENERIC_SUPPLIER_SERVICE_ERROR,
     };
   }
 }
@@ -280,17 +316,30 @@ export async function sellerLogin(
     });
 
     if (!res.ok) {
-      let message = "Invalid seller email or password";
+      let rawMessage: string | undefined;
       try {
         const payload = (await res.json()) as {
           error?: { message?: string };
           message?: string;
         };
-        message = payload.error?.message || payload.message || message;
+        rawMessage = payload.error?.message || payload.message;
       } catch {
         // Keep fallback
       }
-      return { success: false, error: message };
+      if (res.status >= 500) {
+        console.error("[HULUM seller-portal] Supplier sign-in failed:", {
+          status: res.status,
+          error: rawMessage,
+        });
+        return { success: false, error: GENERIC_SUPPLIER_SERVICE_ERROR };
+      }
+      return {
+        success: false,
+        error: sanitizeStorefrontError(
+          rawMessage,
+          "Invalid supplier email or password.",
+        ),
+      };
     }
 
     const payload = (await res.json()) as {
@@ -298,7 +347,10 @@ export async function sellerLogin(
       sellers?: SellerPortalOrg[];
     };
     if (!payload.token) {
-      return { success: false, error: "Seller authentication failed" };
+      return {
+        success: false,
+        error: "Unable to sign in right now. Please try again.",
+      };
     }
 
     let firstSellerId = payload.sellers?.[0]?.id;
@@ -314,12 +366,13 @@ export async function sellerLogin(
     await persistSellerCookies(payload.token, firstSellerId);
     return { success: true };
   } catch (error) {
+    console.error(
+      "[HULUM seller-portal] Supplier sign-in request failed:",
+      error,
+    );
     return {
       success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Unable to connect to Spree Seller API",
+      error: GENERIC_SUPPLIER_SERVICE_ERROR,
     };
   }
 }
@@ -389,7 +442,7 @@ export async function lookupSellerInvitation(
   if (!id || !inviteToken) {
     return {
       success: false,
-      error: "Missing invitation ID or token.",
+      error: "This invitation link is incomplete or invalid.",
     };
   }
 
@@ -420,7 +473,7 @@ export async function acceptSellerInvitation(input: {
   if (!id || !inviteToken) {
     return {
       success: false,
-      error: "Missing invitation ID or token.",
+      error: "This invitation link is incomplete or invalid.",
     };
   }
 
@@ -451,7 +504,8 @@ export async function acceptSellerInvitation(input: {
   if (!res.data.token) {
     return {
       success: false,
-      error: "Invitation accepted, but no seller access token was issued.",
+      error:
+        "Your invitation was accepted, but we could not start your session. Please sign in on the Supplier Portal.",
     };
   }
 
@@ -639,10 +693,13 @@ export async function registerSupplierCompany(
 
   const adminConfig = getAdminConfigStatus();
   if (!adminConfig.adminProvisioningConfigured) {
+    console.error(
+      "[HULUM supplier-onboarding] Admin provisioning credentials are not configured on this server.",
+    );
     return {
       success: false,
       error:
-        "Seller provisioning is not configured on this server (missing SPREE_ADMIN_TOKEN or SPREE_ADMIN_EMAIL). Ask a marketplace administrator to configure server admin credentials or invite your email in Spree Admin → Sellers.",
+        "Online supplier registration is temporarily unavailable. Please try again later or contact our support team.",
     };
   }
 
@@ -687,11 +744,22 @@ export async function registerSupplierCompany(
   );
 
   if (!createRes.ok || !createRes.data.id) {
+    console.error(
+      "[HULUM supplier-onboarding] Supplier registration failed:",
+      createRes.ok
+        ? { error: "Missing seller ID" }
+        : {
+            status: createRes.status,
+            code: createRes.code,
+            error: createRes.error,
+          },
+    );
     return {
       success: false,
-      error: createRes.ok
-        ? "Spree did not return a seller ID."
-        : createRes.error,
+      error:
+        !createRes.ok && createRes.status === 422
+          ? sanitizeStorefrontError(createRes.error, GENERIC_REGISTRATION_ERROR)
+          : GENERIC_REGISTRATION_ERROR,
     };
   }
 
