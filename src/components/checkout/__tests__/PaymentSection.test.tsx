@@ -150,6 +150,7 @@ function section(
     onUpdateBillingAddress?: () => Promise<Cart | null>;
     onPaymentComplete?: () => Promise<boolean>;
     ref?: Ref<PaymentSectionHandle>;
+    errors?: string[];
   } = {},
 ) {
   return (
@@ -168,6 +169,7 @@ function section(
       }
       processing={false}
       setProcessing={setProcessing}
+      errors={handlers.errors}
     />
   );
 }
@@ -953,6 +955,65 @@ describe("PaymentSection", () => {
         type: "session",
         sessionId: "ps_stripe",
       });
+    });
+  });
+
+  describe("when no payment methods are available", () => {
+    const noMethodsCart = {
+      id: "cart_nomethods",
+      amount_due: "23955.00",
+      total: "23955.00",
+      payment_methods: [],
+      shipping_address: null,
+      billing_address: null,
+    } as unknown as Cart;
+
+    it("clears processing and returns noPaymentMethods error on submit", async () => {
+      const ref = createRef<PaymentSectionHandle>();
+      const setProcessing = vi.fn();
+
+      render(
+        section(noMethodsCart, setProcessing, {
+          ref,
+          errors: ["noPaymentMethods"],
+        }),
+      );
+
+      expect(screen.getAllByText("noPaymentMethods").length).toBeGreaterThan(0);
+
+      let result: { error?: string } | undefined;
+      await act(async () => {
+        result = await ref.current?.submit();
+      });
+
+      expect(result).toEqual({ error: "noPaymentMethods" });
+      expect(setProcessing).toHaveBeenCalledWith(false);
+    });
+
+    it("still completes zero-amount orders when no payment methods exist", async () => {
+      const freeCart = {
+        ...noMethodsCart,
+        amount_due: "0.00",
+        total: "0.00",
+      } as unknown as Cart;
+      const ref = createRef<PaymentSectionHandle>();
+      const setProcessing = vi.fn();
+      const onPaymentComplete = vi.fn().mockResolvedValue(true);
+
+      render(
+        section(freeCart, setProcessing, {
+          ref,
+          onPaymentComplete,
+        }),
+      );
+
+      let result: { error?: string } | undefined;
+      await act(async () => {
+        result = await ref.current?.submit();
+      });
+
+      expect(result).toEqual({});
+      expect(onPaymentComplete).toHaveBeenCalledWith({ type: "direct" });
     });
   });
 });
